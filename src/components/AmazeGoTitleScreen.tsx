@@ -184,70 +184,12 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
 
       {/* Center Hero: Interlocking Arrows Icon + Brain Faster */}
       <div className="flex flex-col items-center text-center my-auto z-10">
-        <div className="mb-4 p-3.5 bg-[#e1f5e8] rounded-[34px] shadow-lg border border-[#cbead6] hover:scale-105 transition-transform duration-300">
-          <div className="p-2.5 bg-white rounded-[26px]">
-            <svg width="96" height="96" viewBox="0 0 120 120" aria-label="Brain Faster Logo">
-              <path
-                d="M 20 41 L 20 20 L 56 20 L 56 54"
-                fill="none"
-                stroke="#081636"
-                strokeWidth="9.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points="46,50 56,64 66,50"
-                fill="#081636"
-                stroke="#081636"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M 99 20 L 99 73"
-                fill="none"
-                stroke="#081636"
-                strokeWidth="9.5"
-                strokeLinecap="round"
-              />
-              <polygon
-                points="89,69 99,83 109,69"
-                fill="#081636"
-                stroke="#081636"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M 99 99 L 20 99 L 20 60 L 38 60 L 38 45"
-                fill="none"
-                stroke="#bf1818"
-                strokeWidth="9.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points="28,49 38,35 48,49"
-                fill="#bf1818"
-                stroke="#bf1818"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M 40 78 L 77 78 L 77 25"
-                fill="none"
-                stroke="#164fd2"
-                strokeWidth="9.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points="67,29 77,15 87,29"
-                fill="#164fd2"
-                stroke="#164fd2"
-                strokeWidth="2.5"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </div>
+        <div className="mb-4 w-28 h-28 sm:w-32 sm:h-32 rounded-[28px] overflow-hidden shadow-lg border border-[#cbead6] bg-white hover:scale-105 transition-transform duration-300">
+          <img
+            src="/assets/aistudio/Screenshot_2026-11-22-21-38-19-356_com.oakever.arrows-edit_1f740b0e.jpg"
+            alt="Brain Faster Logo"
+            className="w-full h-full object-cover"
+          />
         </div>
 
         <h1 className="text-4xl sm:text-5xl font-black tracking-tight text-[#3f3122]">

@@ -12,7 +12,15 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         useCredentials: true,
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
+        includeAssets: [
+          'manifest.json',
+          'icon.svg',
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+          'assets/aistudio/Screenshot_2026-11-22-21-38-19-356_com.oakever.arrows-edit_1f740b0e.jpg',
+        ],
         manifest: {
           id: '/',
           name: 'Brain Faster',

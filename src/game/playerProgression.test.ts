@@ -14,6 +14,9 @@ import {
   sortAdminPlayers,
   MAX_HINTS_PER_LEVEL,
   consumeHintAllowance,
+  parsePendingSyncIds,
+  addPendingSyncId,
+  removePendingSyncIds,
 } from './playerProgression';
 import {
   BACKGROUND_MUSIC_TRACKS,
@@ -266,4 +269,22 @@ test('per-level hint allowance starts at 3, decrements up to 3 times, and blocks
 
   const h4 = consumeHintAllowance(remaining, true);
   assert.deepEqual(h4, { allowed: false, nextRemaining: 0 });
+});
+
+test('offline pending sync queue deduplicates, filters invalid IDs, and removes synced levels cleanly', () => {
+  assert.deepEqual(parsePendingSyncIds('invalid'), []);
+  assert.deepEqual(parsePendingSyncIds([0, -1, 501, 3, 1, 3, 2]), [1, 2, 3]);
+
+  let queue: number[] = [];
+  queue = addPendingSyncId(queue, 5);
+  queue = addPendingSyncId(queue, 2);
+  queue = addPendingSyncId(queue, 5);
+  queue = addPendingSyncId(queue, 999);
+  assert.deepEqual(queue, [2, 5]);
+
+  queue = removePendingSyncIds(queue, [2]);
+  assert.deepEqual(queue, [5]);
+
+  queue = removePendingSyncIds(queue, [5]);
+  assert.deepEqual(queue, []);
 });

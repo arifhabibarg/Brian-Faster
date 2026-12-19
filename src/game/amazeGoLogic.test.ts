@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   checkArrowEscape,
+  findAutoEscapableBumpedArrows,
+  getArrowFullRayEnd,
   getEscapableArrows,
   isLevelSolvable,
   validateArrowLevel,
@@ -479,4 +481,39 @@ test('Every 10th level has greatly increased arrow counts and higher difficulty'
     const diff = evaluatePuzzleDifficulty(lvl);
     assert.equal(diff.initialFree, 1, `10th level ${lvl.id} must have strict single-key start (initialFree=1)`);
   }
+});
+
+test('findAutoEscapableBumpedArrows detects red bumped arrows only once their escape path is clear', () => {
+  // Nothing bumped yet -> empty
+  assert.deepEqual(
+    findAutoEscapableBumpedArrows(sampleDotLevel.width, sampleDotLevel.height, sampleDotLevel.arrows, new Set()),
+    []
+  );
+
+  // a1 bumped and turned red, still blocked by a2 -> stays on board
+  const bumped = new Set(['a1']);
+  assert.deepEqual(
+    findAutoEscapableBumpedArrows(sampleDotLevel.width, sampleDotLevel.height, sampleDotLevel.arrows, bumped),
+    []
+  );
+
+  // Once blocker a2 leaves, red arrow a1 is immediately returned for auto-escape
+  const afterBlockerLeft = sampleDotLevel.arrows.filter((a) => a.id !== 'a2');
+  const ready = findAutoEscapableBumpedArrows(sampleDotLevel.width, sampleDotLevel.height, afterBlockerLeft, bumped);
+  assert.equal(ready.length, 1);
+  assert.equal(ready[0].id, 'a1');
+
+  // Non-bumped escapable arrow is NOT auto-escaped
+  const onlyA2 = sampleDotLevel.arrows;
+  assert.deepEqual(
+    findAutoEscapableBumpedArrows(sampleDotLevel.width, sampleDotLevel.height, onlyA2, bumped),
+    []
+  );
+});
+
+test('getArrowFullRayEnd projects straight guideline lines to the correct board edge in all directions', () => {
+  assert.deepEqual(getArrowFullRayEnd(10, 12, { head: { x: 3, y: 4 }, direction: 'RIGHT' }), { x: 9, y: 4 });
+  assert.deepEqual(getArrowFullRayEnd(10, 12, { head: { x: 3, y: 4 }, direction: 'LEFT' }), { x: 0, y: 4 });
+  assert.deepEqual(getArrowFullRayEnd(10, 12, { head: { x: 3, y: 4 }, direction: 'DOWN' }), { x: 3, y: 11 });
+  assert.deepEqual(getArrowFullRayEnd(10, 12, { head: { x: 3, y: 4 }, direction: 'UP' }), { x: 3, y: 0 });
 });

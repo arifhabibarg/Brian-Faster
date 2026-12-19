@@ -202,6 +202,42 @@ export function getEscapableArrows(
 }
 
 /**
+ * Returns arrows that previously collided and turned red (bumpedArrowIds)
+ * whose escape path is now completely clear so they can auto-escape.
+ */
+export function findAutoEscapableBumpedArrows(
+  levelWidth: number,
+  levelHeight: number,
+  activeArrows: ArrowPath[],
+  bumpedArrowIds: ReadonlySet<string>
+): ArrowPath[] {
+  if (bumpedArrowIds.size === 0 || activeArrows.length === 0) return [];
+  return getEscapableArrows(levelWidth, levelHeight, activeArrows).filter((a) =>
+    bumpedArrowIds.has(a.id)
+  );
+}
+
+/**
+ * Computes the straight forward ray segment for an arrow from its head to the board edge.
+ */
+export function getArrowFullRayEnd(
+  levelWidth: number,
+  levelHeight: number,
+  arrow: Pick<ArrowPath, 'head' | 'direction'>
+): GridCoord {
+  switch (arrow.direction) {
+    case 'RIGHT':
+      return { x: levelWidth - 1, y: arrow.head.y };
+    case 'LEFT':
+      return { x: 0, y: arrow.head.y };
+    case 'DOWN':
+      return { x: arrow.head.x, y: levelHeight - 1 };
+    case 'UP':
+      return { x: arrow.head.x, y: 0 };
+  }
+}
+
+/**
  * Fast O(N * gridSpan) verification that a level has a valid sequence to clear every arrow (100% solvable)
  */
 export function isLevelSolvable(level: AmazeGoLevel): boolean {

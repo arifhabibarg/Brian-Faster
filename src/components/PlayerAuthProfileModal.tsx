@@ -13,6 +13,7 @@ import {
   Users,
   Infinity as InfinityIcon,
   Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { RANK_TIERS, TOTAL_GAME_LEVELS, getRankTier } from '../game/playerProgression';
 import { amazeGoAudio } from '../game/amazeGoAudio';
@@ -32,8 +33,12 @@ interface PlayerAuthProfileModalProps {
   highestUnlockedLevel: number;
   authError: string | null;
   authErrorCode?: string | null;
+  pendingSyncCount?: number;
+  isSyncingNow?: boolean;
+  syncMessage?: string | null;
   onGoogleLogin: () => Promise<void>;
   onGoogleRedirectLogin?: () => Promise<void>;
+  onSyncNow?: () => Promise<void>;
   onSaveProfile: (name: string, photoUrl: string) => Promise<void>;
   onSignOut: () => Promise<void>;
   onOpenAdminPanel?: () => void;
@@ -93,8 +98,12 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
   highestUnlockedLevel,
   authError,
   authErrorCode,
+  pendingSyncCount = 0,
+  isSyncingNow = false,
+  syncMessage = null,
   onGoogleLogin,
   onGoogleRedirectLogin,
+  onSyncNow,
   onSaveProfile,
   onSignOut,
   onOpenAdminPanel,
@@ -193,10 +202,10 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
 
             <div className="space-y-1.5">
               <h3 className="text-base font-black text-[#3f3122]">
-                Google ID দিয়ে লগইন করুন
+                অফলাইন গেম • ইমেইলে ডাটা সিঙ্ক
               </h3>
               <p className="text-xs font-medium text-[#7c6951] leading-relaxed">
-                আপনার ইমেইল সিঙ্ক হলে নাম ও প্রোফাইল ছবি সেট করতে পারবেন, সব লেভেলের সময় ও ১ম/২য় রেকর্ড সেভ থাকবে, আর অ্যাডমিন ইমেইল হলে সব ৫০০ লেভেল আনলক থাকবে!
+                গেমটি ইন্টারনেট ছাড়াই পুরোপুরি অফলাইনে খেলতে পারবেন। ব্রাউজার সিকিউরিটির কারণে প্রথমবার শুধু একবার নিজের Gmail লিঙ্ক করতে নিচের বাটনে ট্যাপ করুন—এরপর থেকে সব লেভেলের ডাটা অটোমেটিক আপনার ইমেইলে সিঙ্ক হতে থাকবে।
               </p>
             </div>
 
@@ -344,6 +353,34 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                 <Users className="w-4 h-4" />
                 <span>Admin Panel: লগইন ইউজার ও আনলিমিটেড পারমিশন</span>
               </button>
+            )}
+
+            {onSyncNow && (
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    amazeGoAudio.playClick();
+                    void onSyncNow();
+                  }}
+                  disabled={isSyncingNow}
+                  className="w-full py-2.5 px-4 rounded-2xl bg-[#1d4ed8]/10 hover:bg-[#1d4ed8]/18 disabled:opacity-60 text-[#1d4ed8] border border-[#1d4ed8]/25 font-extrabold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingNow ? 'animate-spin' : ''}`} />
+                  <span>
+                    {isSyncingNow
+                      ? 'Syncing...'
+                      : pendingSyncCount > 0
+                      ? `Sync Now (${pendingSyncCount}টি অফলাইন লেভেল)`
+                      : 'Sync Data to Email Now'}
+                  </span>
+                </button>
+                {syncMessage && (
+                  <p className="text-[11px] font-bold text-center text-[#5c4b37]">
+                    {syncMessage}
+                  </p>
+                )}
+              </div>
             )}
 
             {/* Editable Name + Photo Reset */}

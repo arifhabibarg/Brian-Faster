@@ -8,6 +8,7 @@ import {
   Trophy,
   Settings,
   Sparkles,
+  Grid3X3,
 } from 'lucide-react';
 import { AmazeGoLevel, isGoldenKeyLevel } from '../game/amazeGoLogic';
 import { getRankTier } from '../game/playerProgression';
@@ -20,6 +21,7 @@ interface AmazeGoHUDProps {
   hearts: number;
   maxHearts: number;
   hintsRemaining: number;
+  showGuideline: boolean;
   isZenMode: boolean;
   completedCount: number;
   displayName: string;
@@ -28,6 +30,7 @@ interface AmazeGoHUDProps {
   onOpenProfile: () => void;
   onOpenRecords: () => void;
   onOpenSettings: () => void;
+  onToggleGuideline: () => void;
   onHint: () => void;
 }
 
@@ -38,6 +41,7 @@ export const AmazeGoHUD: React.FC<AmazeGoHUDProps> = ({
   hearts,
   maxHearts,
   hintsRemaining,
+  showGuideline,
   isZenMode,
   completedCount,
   displayName,
@@ -46,6 +50,7 @@ export const AmazeGoHUD: React.FC<AmazeGoHUDProps> = ({
   onOpenProfile,
   onOpenRecords,
   onOpenSettings,
+  onToggleGuideline,
   onHint,
 }) => {
   const totalDots = level.width * level.height;
@@ -186,33 +191,55 @@ export const AmazeGoHUD: React.FC<AmazeGoHUDProps> = ({
           </span>
         </div>
 
-        <button
-          data-testid="hint-button"
-          data-hints-remaining={hintsRemaining}
-          disabled={!canUseHint}
-          onClick={() => {
-            if (!canUseHint) return;
-            onHint();
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-all ${
-            canUseHint
-              ? 'bg-[#fbf6ea] hover:bg-[#f6e8cb] border-[#e2c68f] text-[#b45309] active:scale-95 shadow-2xs'
-              : 'bg-[#eee5d3] border-[#ddd0b8] text-[#9a866e] opacity-60 cursor-not-allowed'
-          }`}
-          title={
-            hintsRemaining > 0
-              ? `Highlight Escapable Arrow (${hintsRemaining} left)`
-              : 'No hints left in this level'
-          }
-          aria-label={`Hint (${hintsRemaining} left)`}
-        >
-          <Lightbulb
-            className={`w-4 h-4 ${
-              canUseHint ? 'text-amber-500 fill-amber-400/30' : 'text-[#a39179]'
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="grid-toggle-button"
+            aria-pressed={showGuideline}
+            onClick={() => {
+              amazeGoAudio.playClick();
+              onToggleGuideline();
+            }}
+            className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border font-bold text-xs transition-all active:scale-95 ${
+              showGuideline
+                ? 'bg-[#0c7b88] border-[#0a6671] text-white shadow-2xs'
+                : 'bg-[#fbf6ea] hover:bg-[#efe4ce] border-[#d8cbb2] text-[#5c4b37]'
             }`}
-          />
-          <span>Hint ({hintsRemaining})</span>
-        </button>
+            title={showGuideline ? 'Hide Straight Arrow Lines' : 'Show Straight Arrow Lines'}
+            aria-label="Toggle Grid Lines"
+          >
+            <Grid3X3 className="w-3.5 h-3.5" />
+            <span>Grid</span>
+          </button>
+
+          <button
+            data-testid="hint-button"
+            data-hints-remaining={hintsRemaining}
+            disabled={!canUseHint}
+            onClick={() => {
+              if (!canUseHint) return;
+              onHint();
+            }}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-all ${
+              canUseHint
+                ? 'bg-[#fbf6ea] hover:bg-[#f6e8cb] border-[#e2c68f] text-[#b45309] active:scale-95 shadow-2xs'
+                : 'bg-[#eee5d3] border-[#ddd0b8] text-[#9a866e] opacity-60 cursor-not-allowed'
+            }`}
+            title={
+              hintsRemaining > 0
+                ? `Highlight Escapable Arrow (${hintsRemaining} left)`
+                : 'No hints left in this level'
+            }
+            aria-label={`Hint (${hintsRemaining} left)`}
+          >
+            <Lightbulb
+              className={`w-4 h-4 ${
+                canUseHint ? 'text-amber-500 fill-amber-400/30' : 'text-[#a39179]'
+              }`}
+            />
+            <span>Hint ({hintsRemaining})</span>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -6,6 +6,8 @@ import {
   GridCoord,
   Direction,
   checkArrowEscape,
+  findAutoEscapableBumpedArrows,
+  getArrowFullRayEnd,
   getDirectionOffset,
   getSlidingArrowPoints,
   getCollisionBounceArrowPoints,
@@ -34,6 +36,7 @@ interface FlyingArrowEntry {
   durationMs: number;
   extraExitPx: number;
   progress: number;
+  wasBumped?: boolean;
 }
 
 interface CollidingArrowEntry {
@@ -143,8 +146,15 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
   const [burstWaves, setBurstWaves] = useState<BurstWaveEntry[]>([]);
   const burstWavesRef = useRef<BurstWaveEntry[]>([]);
   const [bumpedArrowIds, setBumpedArrowIds] = useState<Set<string>>(() => new Set());
+  const bumpedArrowIdsRef = useRef<Set<string>>(new Set());
+  const autoEscapeTimerRef = useRef<number | null>(null);
+  const triggerArrowTapRef = useRef<(arrow: ArrowPath) => void>(() => {});
   const [highlightBlockerId, setHighlightBlockerId] = useState<string | null>(null);
   const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    bumpedArrowIdsRef.current = bumpedArrowIds;
+  }, [bumpedArrowIds]);
 
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -204,6 +214,11 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
     burstWavesRef.current = [];
     setBurstWaves([]);
     setBumpedArrowIds(new Set());
+    bumpedArrowIdsRef.current = new Set();
+    if (autoEscapeTimerRef.current !== null) {
+      window.clearTimeout(autoEscapeTimerRef.current);
+      autoEscapeTimerRef.current = null;
+    }
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
@@ -220,6 +235,10 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
 
   useEffect(() => {
     return () => {
+      if (autoEscapeTimerRef.current !== null) {
+        window.clearTimeout(autoEscapeTimerRef.current);
+        autoEscapeTimerRef.current = null;
+      }
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
       }
@@ -370,12 +389,29 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
             durationMs,
             extraExitPx,
             progress: 0.001,
+            wasBumped: bumpedArrowIdsRef.current.has(targetArrow.id),
           };
         };
 
         const newFlyEntries: FlyingArrowEntry[] = [buildFlyEntry(arrow, 0)];
         for (let bi = 0; bi < burstArrows.length; bi++) {
           newFlyEntries.push(buildFlyEntry(burstArrows[bi], 40 + bi * 32));
+        }
+
+        const escapingIds = new Set(newFlyEntries.map((e) => e.arrow.id));
+        if ([...escapingIds].some((id) => bumpedArrowIdsRef.current.has(id))) {
+          setBumpedArrowIds((prev) => {
+            let changed = false;
+            const updated = new Set(prev);
+            for (const id of escapingIds) {
+              if (updated.delete(id)) changed = true;
+            }
+            if (changed) {
+              bumpedArrowIdsRef.current = updated;
+              return updated;
+            }
+            return prev;
+          });
         }
 
         if (arrow.specialType === 'yellow_burst') {
@@ -444,9 +480,55 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
       startAnimationLoop,
     ]
   );
-  const dotRadius = showGuideline
-    ? Math.max(0.35, Math.min(2.0, cellSize * 0.08))
-    : Math.max(0.28, Math.min(1.25, cellSize * 0.055));
+
+  useEffect(() => {
+    triggerArrowTapRef.current = triggerArrowTap;
+  }, [triggerArrowTap]);
+
+  // Auto-escape rule: any arrow that turned red from colliding leaves on its own as soon as its path is clear
+  useEffect(() => {
+    if (autoEscapeTimerRef.current !== null) {
+      window.clearTimeout(autoEscapeTimerRef.current);
+      autoEscapeTimerRef.current = null;
+    }
+    if (isInteractionLocked || bumpedArrowIds.size === 0 || activeArrows.length === 0) {
+      return;
+    }
+
+    const ready = findAutoEscapableBumpedArrows(
+      gridWidth,
+      gridHeight,
+      activeArrows,
+      bumpedArrowIds
+    ).filter(
+      (a) =>
+        !flyingRef.current.some((f) => f.arrow.id === a.id) &&
+        !collidingRef.current.some((c) => c.arrow.id === a.id)
+    );
+
+    if (ready.length === 0) return;
+
+    const nextArrow = ready[0];
+    autoEscapeTimerRef.current = window.setTimeout(() => {
+      autoEscapeTimerRef.current = null;
+      if (
+        !bumpedArrowIdsRef.current.has(nextArrow.id) ||
+        flyingRef.current.some((f) => f.arrow.id === nextArrow.id) ||
+        collidingRef.current.some((c) => c.arrow.id === nextArrow.id)
+      ) {
+        return;
+      }
+      triggerArrowTapRef.current(nextArrow);
+    }, 180);
+
+    return () => {
+      if (autoEscapeTimerRef.current !== null) {
+        window.clearTimeout(autoEscapeTimerRef.current);
+        autoEscapeTimerRef.current = null;
+      }
+    };
+  }, [activeArrows, bumpedArrowIds, isInteractionLocked, gridWidth, gridHeight]);
+  const dotRadius = Math.max(0.28, Math.min(1.25, cellSize * 0.055));
 
   // Single-node SVG path for all up to 2,052 dots (eliminates 2,000 DOM nodes for 60fps speed!)
   const dotMatrixPath = useMemo(() => {
@@ -462,6 +544,34 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
     }
     return parts.join(' ');
   }, [gridWidth, gridHeight, cellSize, level.activeMask]);
+
+  // Single-node SVG path drawing a crisp solid straight guideline from every active arrow head to the board edge
+  const allGuidelineRaysPath = useMemo(() => {
+    if (!showGuideline || activeArrows.length === 0) return '';
+    const parts: string[] = [];
+    for (let i = 0; i < activeArrows.length; i++) {
+      const arrow = activeArrows[i];
+      if (collidingList.some((c) => c.arrow.id === arrow.id)) continue;
+      const { dx, dy } = getDirectionOffset(arrow.direction);
+      const startX = arrow.head.x * cellSize + cellSize / 2 + dx * (headSize * 0.35);
+      const startY = arrow.head.y * cellSize + cellSize / 2 + dy * (headSize * 0.35);
+      const endCell = getArrowFullRayEnd(gridWidth, gridHeight, arrow);
+      const endX =
+        dx > 0
+          ? boardPixelW
+          : dx < 0
+          ? 0
+          : endCell.x * cellSize + cellSize / 2;
+      const endY =
+        dy > 0
+          ? boardPixelH
+          : dy < 0
+          ? 0
+          : endCell.y * cellSize + cellSize / 2;
+      parts.push(`M ${startX} ${startY} L ${endX} ${endY}`);
+    }
+    return parts.join(' ');
+  }, [showGuideline, activeArrows, collidingList, gridWidth, gridHeight, cellSize, headSize, boardPixelW, boardPixelH]);
 
   // Precompute stationary SVG geometry for all arrows in this level once per level/size
   const staticArrowGeo = useMemo(() => {
@@ -764,21 +874,28 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
           <path
             d={dotMatrixPath}
             fill="none"
-            stroke={
-              level.isAnimatedShowcase
-                ? showGuideline
-                  ? '#a7c4ae'
-                  : '#c3dbc8'
-                : showGuideline
-                ? '#cbbba0'
-                : '#dfd4be'
-            }
+            stroke={level.isAnimatedShowcase ? '#c3dbc8' : '#dfd4be'}
             strokeWidth={dotRadius * 2}
             strokeLinecap="round"
             aria-hidden="true"
           />
 
-          {/* Dashed Guideline / Hint Ray */}
+          {/* Solid Straight Guideline Line from Every Active Arrow (Toggled by Grid Button) */}
+          {showGuideline && allGuidelineRaysPath && (
+            <path
+              d={allGuidelineRaysPath}
+              data-testid="arrow-guideline-rays"
+              className="pointer-events-none"
+              fill="none"
+              stroke={level.isAnimatedShowcase ? '#527860' : '#7f694e'}
+              strokeWidth={Math.max(0.45, Math.min(1.15, strokeWidth * 0.34))}
+              strokeLinecap="round"
+              opacity={0.44}
+              aria-hidden="true"
+            />
+          )}
+
+          {/* Solid Straight Hover / Hint Ray */}
           {previewArrow && trajectoryResult && (
             <g className="trajectory-ray pointer-events-none">
               <line
@@ -813,10 +930,9 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
                       : customArrowColor || previewArrow.color
                     : '#dc2626'
                 }
-                strokeWidth={Math.max(1.1, strokeWidth * 0.72)}
-                strokeDasharray="3 3"
+                strokeWidth={Math.max(1.1, strokeWidth * 0.65)}
                 strokeLinecap="round"
-                opacity={0.78}
+                opacity={0.8}
               />
             </g>
           )}
@@ -1015,7 +1131,7 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
           {/* Concurrent Flying Arrows Layer (Smooth glide all the way off mobile display) */}
           {flyingList.length > 0 && (
             <g className="flying-arrows pointer-events-none">
-              {flyingList.map(({ arrow, progress, extraExitPx }) => {
+              {flyingList.map(({ arrow, progress, extraExitPx, wasBumped }) => {
                 const slideData = getSlidingArrowPoints(
                   arrow,
                   gridWidth,
@@ -1034,12 +1150,17 @@ export const AmazeGoBoard: React.FC<AmazeGoBoardProps> = ({
                 );
                 const pathD = buildCrispPolylinePath(trimmedPts, cornerRadius);
                 const headPoly = getArrowheadPolygon(tip, arrow.direction, headSize);
-                const flyColor =
+                const baseFlyColor =
                   arrow.specialType === 'golden_key'
-                    ? 'url(#golden-shimmer-grad)'
+                    ? '#c98d24'
                     : arrow.specialType === 'yellow_burst'
                     ? '#facc15'
                     : customArrowColor || arrow.color;
+                const flyColor = wasBumped
+                  ? getCollisionWarningColor(baseFlyColor)
+                  : arrow.specialType === 'golden_key'
+                  ? 'url(#golden-shimmer-grad)'
+                  : baseFlyColor;
 
                 return (
                   <g

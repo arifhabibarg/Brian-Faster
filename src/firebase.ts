@@ -12,6 +12,9 @@ import {
 } from 'firebase/auth';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   getDoc,
   getDocFromServer,
@@ -23,6 +26,7 @@ import {
   where,
   limit,
   serverTimestamp,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
@@ -31,9 +35,12 @@ import {
   GlobalLeaderboardRow,
   LevelCompletionRecord,
   LevelSpeedRecordRow,
+  addPendingSyncId,
   computeHighestUnlockedLevel,
   getRankTier,
   isAdminEmail,
+  parsePendingSyncIds,
+  removePendingSyncIds,
   resolveAuthCompletedMerge,
   sortAdminPlayers,
   sortGlobalLeaderboard,
@@ -42,9 +49,25 @@ import {
 
 const STORAGE_KEY_COMPLETED = 'amazego_completed_levels';
 const STORAGE_KEY_LAST_UID = 'amazego_last_uid';
+const STORAGE_KEY_CACHED_PROFILE = 'amazego_cached_profile';
+const STORAGE_KEY_PENDING_SYNC = 'amazego_pending_sync';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+let firestoreInstance: Firestore;
+try {
+  firestoreInstance = initializeFirestore(
+    app,
+    {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager(),
+      }),
+    },
+    firebaseConfig.firestoreDatabaseId
+  );
+} catch {
+  firestoreInstance = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+export const db: Firestore = firestoreInstance;
 export const auth = getAuth(app);
 void setPersistence(auth, browserLocalPersistence).catch(() => {
   // Ignore if browser storage restricts persistence
@@ -105,8 +128,11 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Required startup connection check per Firebase Integration guidelines
+// Required startup connection check per Firebase Integration guidelines (skipped while offline)
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -116,6 +142,124 @@ async function testConnection() {
   }
 }
 void testConnection();
+
+export function isNetworkOfflineError(error: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '').toLowerCase()
+      : '';
+  return (
+    code === 'unavailable' ||
+    code === 'auth/network-request-failed' ||
+    msg.includes('client is offline') ||
+    msg.includes('unavailable') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('network')
+  );
+}
+
+export function saveCachedProfile(profile: PlayerCloudProfile): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(STORAGE_KEY_CACHED_PROFILE, JSON.stringify(profile));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadCachedProfile(expectedUid?: string | null): PlayerCloudProfile | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(STORAGE_KEY_CACHED_PROFILE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PlayerCloudProfile>;
+    if (!parsed || typeof parsed.uid !== 'string' || !parsed.uid) return null;
+    if (expectedUid && parsed.uid !== expectedUid) return null;
+    return {
+      uid: parsed.uid,
+      email: typeof parsed.email === 'string' ? parsed.email : '',
+      displayName: sanitizeDisplayName(parsed.displayName, parsed.email),
+      photoUrl: sanitizePhotoUrl(parsed.photoUrl),
+      highestUnlockedLevel: Math.max(1, Number(parsed.highestUnlockedLevel) || 1),
+      completedCount: Math.max(0, Number(parsed.completedCount) || 0),
+      totalStars: Math.max(0, Number(parsed.totalStars) || 0),
+      totalTimeSeconds: Math.max(0, Number(parsed.totalTimeSeconds) || 0),
+      unlimitedModeAllowed: Boolean(parsed.unlimitedModeAllowed),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function clearCachedProfile(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY_CACHED_PROFILE);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+interface PendingSyncPayload {
+  uid: string;
+  levelIds: number[];
+}
+
+export function loadPendingSyncIds(uid: string): number[] {
+  try {
+    if (typeof localStorage === 'undefined' || !uid) return [];
+    const raw = localStorage.getItem(STORAGE_KEY_PENDING_SYNC);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Partial<PendingSyncPayload>;
+    if (!parsed || parsed.uid !== uid) return [];
+    return parsePendingSyncIds(parsed.levelIds);
+  } catch {
+    return [];
+  }
+}
+
+function savePendingSyncIds(uid: string, levelIds: number[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (!uid || levelIds.length === 0) {
+      localStorage.removeItem(STORAGE_KEY_PENDING_SYNC);
+      return;
+    }
+    const payload: PendingSyncPayload = {
+      uid,
+      levelIds: parsePendingSyncIds(levelIds),
+    };
+    localStorage.setItem(STORAGE_KEY_PENDING_SYNC, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function enqueuePendingSyncId(uid: string, levelId: number): number[] {
+  const next = addPendingSyncId(loadPendingSyncIds(uid), levelId);
+  savePendingSyncIds(uid, next);
+  return next;
+}
+
+export function removeSyncedIdsFromQueue(uid: string, syncedIds: number[]): number[] {
+  const next = removePendingSyncIds(loadPendingSyncIds(uid), syncedIds);
+  savePendingSyncIds(uid, next);
+  return next;
+}
+
+export function clearPendingSyncQueue(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(STORAGE_KEY_PENDING_SYNC);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export interface PlayerCloudProfile {
   uid: string;
@@ -271,6 +415,8 @@ export async function signOutPlayer(): Promise<void> {
   } catch {
     // Ignore storage access errors
   }
+  clearCachedProfile();
+  clearPendingSyncQueue();
   await signOut(auth);
 }
 
@@ -718,6 +864,49 @@ export async function saveLevelRecordCloud(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `levels/${levelId}/records/${uid}`);
   }
+}
+
+/**
+ * Flushes any level records completed while offline to the linked Gmail/Firestore account.
+ * Leaves any failed items in the queue so they automatically retry next time the device is online.
+ */
+export async function syncPendingRecordsToCloud(
+  user: User,
+  displayName: string,
+  photoUrl: string,
+  allCompleted: CompletedLevelsMap
+): Promise<{ syncedCount: number; remainingIds: number[] }> {
+  const uid = user.uid;
+  const pendingIds = loadPendingSyncIds(uid);
+  if (pendingIds.length === 0) {
+    return { syncedCount: 0, remainingIds: [] };
+  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return { syncedCount: 0, remainingIds: pendingIds };
+  }
+
+  const syncedIds: number[] = [];
+  for (const lvlId of pendingIds) {
+    const rec = allCompleted[lvlId];
+    if (!rec) {
+      syncedIds.push(lvlId);
+      continue;
+    }
+    try {
+      await saveLevelRecordCloud(user, displayName, photoUrl, lvlId, rec, allCompleted);
+      syncedIds.push(lvlId);
+    } catch (error) {
+      if (isNetworkOfflineError(error)) {
+        break;
+      }
+      console.error(`Pending sync failed for level ${lvlId}:`, error);
+      break;
+    }
+  }
+
+  const remainingIds =
+    syncedIds.length > 0 ? removeSyncedIdsFromQueue(uid, syncedIds) : pendingIds;
+  return { syncedCount: syncedIds.length, remainingIds };
 }
 
 export async function fetchGlobalLeaderboard(): Promise<(GlobalLeaderboardRow & { rank: number })[]> {

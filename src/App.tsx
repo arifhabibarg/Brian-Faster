@@ -20,11 +20,18 @@ import {
   auth,
   db,
   consumeGoogleRedirectResult,
+  enqueuePendingSyncId,
   formatFirebaseAuthError,
+  isNetworkOfflineError,
+  loadCachedProfile,
+  loadPendingSyncIds,
+  removeSyncedIdsFromQueue,
+  saveCachedProfile,
   saveLevelRecordCloud,
   signInWithGoogleAccount,
   signInWithGoogleRedirectFallback,
   signOutPlayer,
+  syncPendingRecordsToCloud,
   syncPlayerOnAuth,
   updatePlayerProfileCloud,
 } from './firebase';
@@ -74,7 +81,17 @@ export default function App() {
   const [photoUrl, setPhotoUrl] = useState<string>('');
   const [unlimitedModeAllowed, setUnlimitedModeAllowed] = useState<boolean>(false);
   const [unlimitedNotice, setUnlimitedNotice] = useState<string | null>(null);
+  const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
+  const [isSyncingNow, setIsSyncingNow] = useState<boolean>(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const unlimitedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const needsInitialCloudSyncRef = useRef<boolean>(false);
+  const authUserRef = useRef<User | null>(null);
+  authUserRef.current = authUser;
+  const displayNameRef = useRef<string>(displayName);
+  displayNameRef.current = displayName;
+  const photoUrlRef = useRef<string>(photoUrl);
+  photoUrlRef.current = photoUrl;
 
   // Completed levels registry (Local + Firestore Synced)
   const [completedLevels, setCompletedLevels] = useState<CompletedLevelsMap>(loadLocalCompleted);
@@ -100,10 +117,10 @@ export default function App() {
   const [customArrowColor, setCustomArrowColor] = useState<string | null>(null);
   const [showGuideline, setShowGuideline] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem('amazego_guideline_enabled');
-      return saved === null ? true : saved === 'true';
+      const saved = localStorage.getItem('amazego_grid_lines_enabled');
+      return saved === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [isZenMode, setIsZenMode] = useState<boolean>(() => {
@@ -222,9 +239,10 @@ export default function App() {
     }
   }, [canPlayUnlimited, isZenMode]);
 
-  // Firebase Auth listener, redirect completion check & cloud sync + live Unlimited Mode permission listener
+  // Firebase Auth listener, offline-safe profile restore, redirect check & automatic cloud sync when online
   useEffect(() => {
     void consumeGoogleRedirectResult().catch((err) => {
+      if (isNetworkOfflineError(err)) return;
       const formatted = formatFirebaseAuthError(err);
       setAuthErrorCode(formatted.code);
       if (formatted.userMessage) {
@@ -235,25 +253,14 @@ export default function App() {
 
     let unsubUserDoc: (() => void) | null = null;
 
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      if (unsubUserDoc) {
-        unsubUserDoc();
-        unsubUserDoc = null;
-      }
-      setAuthUser(user);
-      if (!user) {
-        setDisplayName('Guest Player');
-        setPhotoUrl('');
-        setUnlimitedModeAllowed(false);
-        setIsAdminPanelOpen(false);
-        return;
-      }
-
+    const performCloudSync = async (user: User) => {
       setIsAuthLoading(true);
       setAuthError(null);
       setAuthErrorCode(null);
       try {
         const { profile, mergedCompleted } = await syncPlayerOnAuth(user, completedRef.current);
+        needsInitialCloudSyncRef.current = false;
+        saveCachedProfile(profile);
         setDisplayName(profile.displayName);
         setPhotoUrl(profile.photoUrl);
         setUnlimitedModeAllowed(profile.unlimitedModeAllowed);
@@ -263,6 +270,16 @@ export default function App() {
         } catch {
           // LocalStorage fallback
         }
+
+        // Flush any queued offline level records for this linked account
+        const flushRes = await syncPendingRecordsToCloud(
+          user,
+          profile.displayName,
+          profile.photoUrl,
+          mergedCompleted
+        );
+        setPendingSyncCount(flushRes.remainingIds.length);
+
         const hasUrlLevel = new URLSearchParams(window.location.search).has('level');
         if (!hasUrlLevel) {
           const isUserAdmin = isAdminEmail(user.email);
@@ -288,32 +305,101 @@ export default function App() {
             setShowShowcaseIntro(!!syncedLevel.isAnimatedShowcase);
           }
         }
-
-        // Listen live for Admin permission grants/revocations on this user doc
-        unsubUserDoc = onSnapshot(
-          doc(db, 'users', user.uid),
-          (snap) => {
-            if (snap.exists()) {
-              const d = snap.data();
-              setUnlimitedModeAllowed(
-                isAdminEmail(user.email) || Boolean(d.unlimitedModeAllowed)
-              );
-            }
-          },
-          () => {
-            // Ignore transient listener errors; syncPlayerOnAuth already read state
-          }
-        );
       } catch (err) {
-        console.error('Failed syncing player profile:', err);
-        setDisplayName(user.displayName || user.email?.split('@')[0] || 'Player');
-        setPhotoUrl(user.photoURL || '');
-        setUnlimitedModeAllowed(isAdminEmail(user.email));
+        needsInitialCloudSyncRef.current = true;
+        if (!isNetworkOfflineError(err)) {
+          console.error('Failed syncing player profile:', err);
+        }
+        const cached = loadCachedProfile(user.uid);
+        setDisplayName(cached?.displayName || user.displayName || user.email?.split('@')[0] || 'Player');
+        setPhotoUrl(cached?.photoUrl ?? user.photoURL ?? '');
+        setUnlimitedModeAllowed(
+          cached?.unlimitedModeAllowed ?? isAdminEmail(user.email)
+        );
+        setPendingSyncCount(loadPendingSyncIds(user.uid).length);
       } finally {
         setIsAuthLoading(false);
       }
+    };
+
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (unsubUserDoc) {
+        unsubUserDoc();
+        unsubUserDoc = null;
+      }
+      setAuthUser(user);
+      if (!user) {
+        needsInitialCloudSyncRef.current = false;
+        setDisplayName('Guest Player');
+        setPhotoUrl('');
+        setUnlimitedModeAllowed(false);
+        setPendingSyncCount(0);
+        setSyncMessage(null);
+        setIsAdminPanelOpen(false);
+        return;
+      }
+
+      // Immediately hydrate cached profile so offline launches stay seamless
+      const cached = loadCachedProfile(user.uid);
+      if (cached) {
+        setDisplayName(cached.displayName);
+        setPhotoUrl(cached.photoUrl);
+        setUnlimitedModeAllowed(cached.unlimitedModeAllowed);
+      } else {
+        setDisplayName(user.displayName || user.email?.split('@')[0] || 'Player');
+        setPhotoUrl(user.photoURL || '');
+        setUnlimitedModeAllowed(isAdminEmail(user.email));
+      }
+      setPendingSyncCount(loadPendingSyncIds(user.uid).length);
+
+      // Listen live for Admin permission grants/revocations on this user doc
+      unsubUserDoc = onSnapshot(
+        doc(db, 'users', user.uid),
+        (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            const nextUnlimited =
+              isAdminEmail(user.email) || Boolean(d.unlimitedModeAllowed);
+            setUnlimitedModeAllowed(nextUnlimited);
+            const curCached = loadCachedProfile(user.uid);
+            if (curCached) {
+              saveCachedProfile({ ...curCached, unlimitedModeAllowed: nextUnlimited });
+            }
+          }
+        },
+        () => {
+          // Ignore transient offline listener errors
+        }
+      );
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        needsInitialCloudSyncRef.current = true;
+        return;
+      }
+
+      await performCloudSync(user);
     });
+
+    const handleOnline = () => {
+      const user = authUserRef.current;
+      if (!user) return;
+      if (needsInitialCloudSyncRef.current) {
+        void performCloudSync(user);
+      } else if (loadPendingSyncIds(user.uid).length > 0) {
+        void syncPendingRecordsToCloud(
+          user,
+          displayNameRef.current,
+          photoUrlRef.current,
+          completedRef.current
+        ).then((res) => {
+          setPendingSyncCount(res.remainingIds.length);
+        });
+      }
+    };
+    window.addEventListener('online', handleOnline);
+
     return () => {
+      window.removeEventListener('online', handleOnline);
       if (unsubUserDoc) unsubUserDoc();
       unsub();
     };
@@ -365,6 +451,54 @@ export default function App() {
     );
     setDisplayName(saved.displayName);
     setPhotoUrl(saved.photoUrl);
+    const cached = loadCachedProfile(authUser.uid);
+    if (cached) {
+      saveCachedProfile({
+        ...cached,
+        displayName: saved.displayName,
+        photoUrl: saved.photoUrl,
+      });
+    }
+  };
+
+  const handleSyncNow = async () => {
+    if (!authUser) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setSyncMessage('এখন অফলাইন আছেন — ইন্টারনেট চালু হলেই অটোমেটিক সিঙ্ক হবে।');
+      return;
+    }
+    setIsSyncingNow(true);
+    setSyncMessage(null);
+    try {
+      const { profile, mergedCompleted } = await syncPlayerOnAuth(authUser, completedRef.current);
+      needsInitialCloudSyncRef.current = false;
+      saveCachedProfile(profile);
+      setDisplayName(profile.displayName);
+      setPhotoUrl(profile.photoUrl);
+      setUnlimitedModeAllowed(profile.unlimitedModeAllowed);
+      setCompletedLevels(mergedCompleted);
+      try {
+        localStorage.setItem(STORAGE_KEY_COMPLETED, JSON.stringify(mergedCompleted));
+      } catch {
+        // Ignore storage errors
+      }
+      const flushRes = await syncPendingRecordsToCloud(
+        authUser,
+        profile.displayName,
+        profile.photoUrl,
+        mergedCompleted
+      );
+      setPendingSyncCount(flushRes.remainingIds.length);
+      setSyncMessage(
+        flushRes.remainingIds.length === 0
+          ? 'সব ডাটা আপনার ইমেইলে সিঙ্ক হয়েছে!'
+          : `${flushRes.remainingIds.length}টি লেভেল এখনো সিঙ্কের অপেক্ষায় আছে।`
+      );
+    } catch {
+      setSyncMessage('সিঙ্ক করা যায়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন।');
+    } finally {
+      setIsSyncingNow(false);
+    }
   };
 
   const handleSignOut = async () => {
@@ -499,14 +633,27 @@ export default function App() {
       }
 
       if (authUser) {
-        void saveLevelRecordCloud(
-          authUser,
-          displayName,
-          photoUrl,
-          currentLevel.id,
-          newRecord,
-          updatedMap
-        ).catch((err) => console.error('Cloud record save failed:', err));
+        const queued = enqueuePendingSyncId(authUser.uid, currentLevel.id);
+        setPendingSyncCount(queued.length);
+        if (typeof navigator === 'undefined' || navigator.onLine) {
+          void saveLevelRecordCloud(
+            authUser,
+            displayName,
+            photoUrl,
+            currentLevel.id,
+            newRecord,
+            updatedMap
+          )
+            .then(() => {
+              const remaining = removeSyncedIdsFromQueue(authUser.uid, [currentLevel.id]);
+              setPendingSyncCount(remaining.length);
+            })
+            .catch((err) => {
+              if (!isNetworkOfflineError(err)) {
+                console.error('Cloud record save failed:', err);
+              }
+            });
+        }
       }
 
       const victoryTimer = setTimeout(() => {
@@ -538,6 +685,12 @@ export default function App() {
     setActiveArrows((prev) => prev.filter((a) => !batchIds.has(a.id)));
     setMoves((m) => m + 1);
     setHintArrowId((cur) => (cur && batchIds.has(cur) ? null : cur));
+    setShowGuideline(false);
+    try {
+      localStorage.setItem('amazego_grid_lines_enabled', 'false');
+    } catch {
+      // Fallback
+    }
 
     if (hitGoldenKey) {
       setClearedByGoldenKey(true);
@@ -618,7 +771,7 @@ export default function App() {
     setShowGuideline((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('amazego_guideline_enabled', String(next));
+        localStorage.setItem('amazego_grid_lines_enabled', String(next));
       } catch {
         // Fallback
       }
@@ -703,12 +856,19 @@ export default function App() {
         highestUnlockedLevel={highestUnlockedLevel}
         authError={authError}
         authErrorCode={authErrorCode}
+        pendingSyncCount={pendingSyncCount}
+        isSyncingNow={isSyncingNow}
+        syncMessage={syncMessage}
         onGoogleLogin={handleGoogleLogin}
         onGoogleRedirectLogin={handleGoogleRedirectLogin}
+        onSyncNow={handleSyncNow}
         onSaveProfile={handleSaveProfile}
         onSignOut={handleSignOut}
         onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
-        onClose={() => setIsProfileOpen(false)}
+        onClose={() => {
+          setSyncMessage(null);
+          setIsProfileOpen(false);
+        }}
       />
 
       <AdminUsersModal
@@ -817,6 +977,7 @@ export default function App() {
         hearts={hearts}
         maxHearts={currentLevel.maxHearts}
         hintsRemaining={hintsRemaining}
+        showGuideline={showGuideline}
         isZenMode={effectiveZenMode}
         completedCount={completedCount}
         displayName={displayName}
@@ -828,6 +989,7 @@ export default function App() {
         onOpenProfile={() => setIsProfileOpen(true)}
         onOpenRecords={() => setIsRecordsOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onToggleGuideline={handleToggleGuideline}
         onHint={handleHint}
       />
 

@@ -312,4 +312,32 @@ export function consumeHintAllowance(
   return { allowed: true, nextRemaining: safeRemaining - 1 };
 }
 
+/**
+ * Pure helpers for the offline-to-email pending sync queue.
+ * Tracks level IDs completed while offline (or when cloud write failed)
+ * so they automatically sync to the linked Gmail account once back online.
+ */
+export function parsePendingSyncIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const unique = new Set<number>();
+  for (const item of raw) {
+    const id = Math.floor(Number(item));
+    if (Number.isFinite(id) && id >= 1 && id <= TOTAL_GAME_LEVELS) {
+      unique.add(id);
+    }
+  }
+  return Array.from(unique).sort((a, b) => a - b);
+}
 
+export function addPendingSyncId(existingIds: number[], levelId: number): number[] {
+  const id = Math.floor(Number(levelId));
+  if (!Number.isFinite(id) || id < 1 || id > TOTAL_GAME_LEVELS) {
+    return parsePendingSyncIds(existingIds);
+  }
+  return parsePendingSyncIds([...existingIds, id]);
+}
+
+export function removePendingSyncIds(existingIds: number[], syncedIds: number[]): number[] {
+  const syncedSet = new Set(syncedIds);
+  return parsePendingSyncIds(existingIds).filter((id) => !syncedSet.has(id));
+}
