@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Copy, ExternalLink, LogIn, ShieldCheck } from 'lucide-react';
 import {
   buildApkAuthDeepLink,
+  buildApkAuthIntentLink,
   encodeApkAuthSyncCode,
   markApkAuthSession,
 } from '../game/apkAuthBridge';
@@ -26,15 +27,18 @@ export const ApkAuthBridgeScreen: React.FC = () => {
     accessToken: string
   ) => {
     const link = buildApkAuthDeepLink({ idToken, accessToken });
+    const intentLink = buildApkAuthIntentLink({ idToken, accessToken });
     const code = encodeApkAuthSyncCode({ idToken, accessToken });
+    const isAndroid =
+      typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent);
     markApkAuthSession(false);
     setEmail(userEmail);
-    setDeepLink(link);
+    setDeepLink(isAndroid ? intentLink : link);
     setSyncCode(code);
     setStatus('success');
     // Immediately return control to the installed Brain Faster Android APK
     try {
-      window.location.href = link;
+      window.location.href = isAndroid ? intentLink : link;
     } catch {
       // User can tap the button below if browser blocks auto-redirect
     }

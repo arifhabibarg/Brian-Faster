@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import {
   APK_AUTH_BRIDGE_URL,
   buildApkAuthDeepLink,
+  buildApkAuthIntentLink,
   encodeApkAuthSyncCode,
   parseApkAuthTokensFromInput,
 } from './apkAuthBridge';
 
 test('APK auth bridge deep link encodes and parses id_token and access_token safely in URL hash', () => {
-  assert.equal(APK_AUTH_BRIDGE_URL, 'https://brain-faster.vercel.app/?apkAuth=1');
+  assert.equal(APK_AUTH_BRIDGE_URL, 'https://brain-faster.ai.studio/?apkAuth=1');
 
   const link = buildApkAuthDeepLink({
     idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.signature',
@@ -22,6 +23,21 @@ test('APK auth bridge deep link encodes and parses id_token and access_token saf
   assert.deepEqual(parsed, {
     idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.signature',
     accessToken: 'ya29.a0AfH6SM_test_token',
+  });
+
+  const intentLink = buildApkAuthIntentLink({
+    idToken: 'eyJhbGciOiJSUzI1NiJ9.payload.signature',
+    accessToken: 'ya29.a0AfH6SM_test_token',
+  });
+  assert.ok(intentLink.startsWith('intent://auth?'));
+  assert.ok(intentLink.includes('#Intent;scheme=brainfaster;package=com.habibgaming.brainfaster;end'));
+
+  const parsedFromQuery = parseApkAuthTokensFromInput(
+    'brainfaster://auth?id_token=header.body.sig&access_token=acc123'
+  );
+  assert.deepEqual(parsedFromQuery, {
+    idToken: 'header.body.sig',
+    accessToken: 'acc123',
   });
 });
 

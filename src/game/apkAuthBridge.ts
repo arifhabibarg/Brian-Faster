@@ -1,6 +1,7 @@
 export const APK_AUTH_SCHEME = 'brainfaster';
 export const APK_AUTH_HOST = 'auth';
-export const APK_AUTH_BRIDGE_URL = 'https://brain-faster.vercel.app/?apkAuth=1';
+export const APK_ANDROID_PACKAGE = 'com.habibgaming.brainfaster';
+export const APK_AUTH_BRIDGE_URL = 'https://brain-faster.ai.studio/?apkAuth=1';
 const APK_AUTH_SESSION_KEY = 'amazego_apk_auth_active';
 
 export interface ApkAuthTokens {
@@ -69,6 +70,18 @@ export function buildApkAuthDeepLink(tokens: {
   return `${APK_AUTH_SCHEME}://${APK_AUTH_HOST}#${params.toString()}`;
 }
 
+export function buildApkAuthIntentLink(tokens: {
+  idToken?: string | null;
+  accessToken?: string | null;
+}): string {
+  const params = new URLSearchParams();
+  const idToken = (tokens.idToken || '').trim();
+  const accessToken = (tokens.accessToken || '').trim();
+  if (idToken) params.set('id_token', idToken);
+  if (accessToken) params.set('access_token', accessToken);
+  return `intent://${APK_AUTH_HOST}?${params.toString()}#Intent;scheme=${APK_AUTH_SCHEME};package=${APK_ANDROID_PACKAGE};end`;
+}
+
 export function encodeApkAuthSyncCode(tokens: {
   idToken?: string | null;
   accessToken?: string | null;
@@ -83,13 +96,13 @@ export function parseApkAuthTokensFromInput(rawInput: string | null | undefined)
   let paramSource = '';
 
   const lower = raw.toLowerCase();
-  if (lower.startsWith(`${APK_AUTH_SCHEME}://`)) {
+  if (lower.startsWith(`${APK_AUTH_SCHEME}://`) || lower.startsWith('intent://')) {
     const hashIdx = raw.indexOf('#');
     const queryIdx = raw.indexOf('?');
-    if (hashIdx >= 0) {
+    if (queryIdx >= 0 && (hashIdx < 0 || queryIdx < hashIdx)) {
+      paramSource = hashIdx >= 0 ? raw.slice(queryIdx + 1, hashIdx) : raw.slice(queryIdx + 1);
+    } else if (hashIdx >= 0) {
       paramSource = raw.slice(hashIdx + 1);
-    } else if (queryIdx >= 0) {
-      paramSource = raw.slice(queryIdx + 1);
     } else {
       return null;
     }
