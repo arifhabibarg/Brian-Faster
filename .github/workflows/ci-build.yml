@@ -43,9 +43,32 @@ jobs:
         run: bun run build
 
       - name: Setup Capacitor Android
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          bun add --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
-          cat << 'EOF' > capacitor.config.json
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "GOOGLE_SERVICES_JSON_BASE64 detected — enabling native Google Sign-In."
+            bun add --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor-firebase/authentication@7
+            cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.habibgaming.brainfaster",
+            "appName": "Brain Faster",
+            "webDir": "dist",
+            "android": {
+              "backgroundColor": "#f6eedb"
+            },
+            "plugins": {
+              "FirebaseAuthentication": {
+                "skipNativeAuth": true,
+                "providers": ["google.com"]
+              }
+            }
+          }
+          EOF
+          else
+            echo "GOOGLE_SERVICES_JSON_BASE64 not set — building APK without native Google plugin."
+            bun add --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+            cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.habibgaming.brainfaster",
             "appName": "Brain Faster",
@@ -55,8 +78,34 @@ jobs:
             }
           }
           EOF
+          fi
+
           rm -rf android
           npx --no-install cap add android
+
+          if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > android/app/google-services.json
+            WEB_CLIENT_ID=$(python3 -c 'import json; print(json.load(open("firebase-applet-config.json")).get("oAuthClientId", ""))')
+            export WEB_CLIENT_ID
+            python3 - << 'PY'
+          import os, xml.etree.ElementTree as ET
+
+          strings_path = "android/app/src/main/res/values/strings.xml"
+          web_client_id = os.environ.get("WEB_CLIENT_ID", "").strip()
+          if web_client_id and os.path.exists(strings_path):
+              tree = ET.parse(strings_path)
+              root = tree.getroot()
+              existing = root.find("string[@name='default_web_client_id']")
+              if existing is None:
+                  el = ET.SubElement(root, "string", {"name": "default_web_client_id"})
+                  el.text = web_client_id
+              else:
+                  existing.text = web_client_id
+              tree.write(strings_path, encoding="utf-8", xml_declaration=True)
+              print("Added default_web_client_id to strings.xml")
+          PY
+          fi
+
           npx --no-install cap sync android
 
       - name: Apply Brain Faster launcher icon
@@ -107,6 +156,10 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../Brain-Faster.apk
           ls -lh ../Brain-Faster.apk
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            echo "### Android Debug Keystore SHA-1" >> "$GITHUB_STEP_SUMMARY"
+            keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload Brain-Faster.apk
         uses: actions/upload-artifact@v6

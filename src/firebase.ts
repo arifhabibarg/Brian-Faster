@@ -4,6 +4,7 @@ import {
   getAuth,
   GoogleAuthProvider,
   setPersistence,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   User,
@@ -36,6 +37,11 @@ import {
   resolveAuthCompletedMerge,
   sortAdminPlayers,
 } from './game/playerProgression';
+import {
+  getNativeFirebaseAuthPlugin,
+  isCapacitorNative,
+  signOutNativeGoogle,
+} from './game/nativeAuth';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -148,6 +154,20 @@ export function formatFirebaseAuthError(err: unknown): {
     return {
       code,
       userMessage: `Sign-in is not enabled on "${host}" yet. Add it in Firebase Console -> Authentication -> Authorized domains, or use offline Backup.`,
+    };
+  }
+  if (code === 'auth/apk-native-google-not-configured') {
+    return {
+      code,
+      userMessage:
+        'In-app Google Sync requires google-services.json and SHA-1 setup in Firebase Console for this APK. You can keep playing offline or use Save/Restore Backup below.',
+    };
+  }
+  if (code === 'auth/native-google-config-error') {
+    return {
+      code,
+      userMessage:
+        'Google Sign-In configuration mismatch for this APK. Verify the SHA-1 fingerprint and google-services.json in Firebase Console.',
     };
   }
   if (code === 'auth/network-request-failed') {
@@ -311,7 +331,67 @@ function toTimestampMs(val: unknown): number {
   return 0;
 }
 
+function makeAuthError(code: string, message: string): Error & { code: string } {
+  const err = new Error(message) as Error & { code: string };
+  err.code = code;
+  return err;
+}
+
 export async function signInWithGoogleAccount(): Promise<User> {
+  if (isCapacitorNative()) {
+    const plugin = getNativeFirebaseAuthPlugin();
+    if (!plugin) {
+      // Never fall back to signInWithPopup inside Android WebView — that ejects Chrome
+      // to firebaseapp.com/__/auth/handler and shows "The requested action is invalid."
+      throw makeAuthError(
+        'auth/apk-native-google-not-configured',
+        'Native Google Sign-In plugin is not configured in this APK build.'
+      );
+    }
+
+    try {
+      const result = await plugin.signInWithGoogle({
+        skipNativeAuth: true,
+        useCredentialManager: true,
+      });
+      const idToken = result?.credential?.idToken;
+      if (!idToken) {
+        throw makeAuthError(
+          'auth/popup-closed-by-user',
+          'No Google ID token returned.'
+        );
+      }
+      const credential = GoogleAuthProvider.credential(idToken);
+      const cred = await signInWithCredential(auth, credential);
+      return cred.user;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      if (
+        msg.includes('cancel') ||
+        msg.includes('closed') ||
+        msg.includes('no credential') ||
+        msg.includes('12501')
+      ) {
+        throw makeAuthError('auth/popup-closed-by-user', 'Sign-in cancelled.');
+      }
+      if (
+        msg.includes('developer_error') ||
+        msg.includes('10:') ||
+        msg.includes('12500') ||
+        msg.includes('sha')
+      ) {
+        throw makeAuthError(
+          'auth/native-google-config-error',
+          'Native Google Sign-In configuration mismatch.'
+        );
+      }
+      if (isNetworkOfflineError(err)) {
+        throw makeAuthError('auth/network-request-failed', 'No internet connection.');
+      }
+      throw err;
+    }
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   const cred = await signInWithPopup(auth, provider);
@@ -320,6 +400,9 @@ export async function signInWithGoogleAccount(): Promise<User> {
 
 export async function signOutPlayer(): Promise<void> {
   setLastAuthUid(null);
+  if (isCapacitorNative()) {
+    await signOutNativeGoogle();
+  }
   await signOut(auth);
 }
 
