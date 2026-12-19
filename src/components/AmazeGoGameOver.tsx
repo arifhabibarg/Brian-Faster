@@ -56,12 +56,12 @@ export const AmazeGoGameOver: React.FC<AmazeGoGameOverProps> = ({
               className="w-full py-3 px-4 rounded-2xl bg-teal-600/12 hover:bg-teal-600/20 border border-teal-600/25 text-teal-800 font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all"
             >
               <InfinityIcon className="w-4 h-4 text-teal-700" />
-              <span>Continue in Unlimited Mode (Infinite Lives)</span>
+              <span>Continue in Unlimited Mode (Infinite Hearts)</span>
             </button>
           ) : (
             <div className="w-full py-2.5 px-4 rounded-2xl bg-[#f1e7d2] border border-[#dfd0b4] text-[#7c6951] font-bold text-[11px] flex items-center justify-center gap-1.5">
               <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>Unlimited Mode: Admin permission required</span>
+              <span>Unlimited Mode requires Admin permission</span>
             </div>
           )}
 

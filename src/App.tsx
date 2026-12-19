@@ -19,30 +19,20 @@ import {
 import {
   auth,
   db,
-  closeApkAuthBrowser,
-  consumeGoogleRedirectResult,
   enqueuePendingSyncId,
   formatFirebaseAuthError,
   isNetworkOfflineError,
   loadCachedProfile,
   loadPendingSyncIds,
-  openApkAuthInBrowser,
   removeSyncedIdsFromQueue,
   saveCachedProfile,
   saveLevelRecordCloud,
   signInWithGoogleAccount,
-  signInWithGoogleCredentialTokens,
-  signInWithGoogleRedirectFallback,
   signOutPlayer,
   syncPendingRecordsToCloud,
   syncPlayerOnAuth,
   updatePlayerProfileCloud,
 } from './firebase';
-import {
-  isApkAuthMode,
-  isCapacitorNative,
-  parseApkAuthTokensFromInput,
-} from './game/apkAuthBridge';
 import { AmazeGoTitleScreen } from './components/AmazeGoTitleScreen';
 import { BrainFasterSplashScreen } from './components/BrainFasterSplashScreen';
 import { AmazeGoHUD } from './components/AmazeGoHUD';
@@ -56,9 +46,14 @@ import { SoundPickerModal } from './components/SoundPickerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AmazeGoShowcaseIntro } from './components/AmazeGoShowcaseIntro';
 import { AdminUsersModal } from './components/AdminUsersModal';
-import { ApkAuthBridgeScreen } from './components/ApkAuthBridgeScreen';
 
 const STORAGE_KEY_COMPLETED = 'amazego_completed_levels';
+const STORAGE_KEY_PROFILE = 'amazego_local_profile';
+
+interface LocalProfile {
+  displayName: string;
+  photoUrl: string;
+}
 
 function loadLocalCompleted(): CompletedLevelsMap {
   try {
@@ -69,7 +64,32 @@ function loadLocalCompleted(): CompletedLevelsMap {
   }
 }
 
-function BrainFasterGameApp() {
+function loadLocalProfile(): LocalProfile {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY_PROFILE);
+    if (!saved) return { displayName: 'Player', photoUrl: '' };
+    const parsed = JSON.parse(saved) as Partial<LocalProfile>;
+    return {
+      displayName:
+        typeof parsed.displayName === 'string' && parsed.displayName.trim()
+          ? parsed.displayName.trim()
+          : 'Player',
+      photoUrl: typeof parsed.photoUrl === 'string' ? parsed.photoUrl : '',
+    };
+  } catch {
+    return { displayName: 'Player', photoUrl: '' };
+  }
+}
+
+function saveLocalProfile(profile: LocalProfile): void {
+  try {
+    localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export default function App() {
   const [view, setView] = useState<'splash' | 'title' | 'playing'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -81,18 +101,19 @@ function BrainFasterGameApp() {
     return 'splash';
   });
 
-  // Firebase Auth & Player Profile state
+  // Optional Google Sync & Admin Permissions state
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
-  const [displayName, setDisplayName] = useState<string>('Guest Player');
-  const [photoUrl, setPhotoUrl] = useState<string>('');
+  const [displayName, setDisplayName] = useState<string>(() => loadLocalProfile().displayName);
+  const [photoUrl, setPhotoUrl] = useState<string>(() => loadLocalProfile().photoUrl);
   const [unlimitedModeAllowed, setUnlimitedModeAllowed] = useState<boolean>(false);
   const [unlimitedNotice, setUnlimitedNotice] = useState<string | null>(null);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [isSyncingNow, setIsSyncingNow] = useState<boolean>(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
+
   const unlimitedNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const needsInitialCloudSyncRef = useRef<boolean>(false);
   const authUserRef = useRef<User | null>(null);
@@ -102,7 +123,7 @@ function BrainFasterGameApp() {
   const photoUrlRef = useRef<string>(photoUrl);
   photoUrlRef.current = photoUrl;
 
-  // Completed levels registry (Local + Firestore Synced)
+  // Completed levels registry (Offline-first + optional Google Sync)
   const [completedLevels, setCompletedLevels] = useState<CompletedLevelsMap>(loadLocalCompleted);
   const completedRef = useRef<CompletedLevelsMap>(completedLevels);
   completedRef.current = completedLevels;
@@ -140,6 +161,7 @@ function BrainFasterGameApp() {
     }
   });
   const effectiveZenMode = canPlayUnlimited && isZenMode;
+
   const [isMuted, setIsMuted] = useState<boolean>(() => amazeGoAudio.getMuted());
   const [vibrationEnabled, setVibrationEnabled] = useState<boolean>(() =>
     amazeGoAudio.isVibrationEnabled()
@@ -236,7 +258,7 @@ function BrainFasterGameApp() {
     [highestUnlockedLevel, isAdmin, resetRoundCounters]
   );
 
-  // Ensure unpermitted players can never retain Unlimited (Zen) Mode state
+  // Ensure unpermitted players cannot keep Unlimited Mode active
   useEffect(() => {
     if (!canPlayUnlimited && isZenMode) {
       setIsZenMode(false);
@@ -248,99 +270,85 @@ function BrainFasterGameApp() {
     }
   }, [canPlayUnlimited, isZenMode]);
 
-  // Firebase Auth listener, offline-safe profile restore, redirect check & automatic cloud sync when online
-  useEffect(() => {
-    void consumeGoogleRedirectResult().catch((err) => {
-      if (isNetworkOfflineError(err)) return;
-      const formatted = formatFirebaseAuthError(err);
-      setAuthErrorCode(formatted.code);
-      if (formatted.userMessage) {
-        setAuthError(formatted.userMessage);
-        setIsProfileOpen(true);
-      }
-    });
-
-    let unsubUserDoc: (() => void) | null = null;
-
-    const performCloudSync = async (user: User) => {
-      setIsAuthLoading(true);
-      setAuthError(null);
-      setAuthErrorCode(null);
+  const performCloudSync = useCallback(async (user: User) => {
+    setIsAuthLoading(true);
+    setAuthError(null);
+    try {
+      const { profile, mergedCompleted } = await syncPlayerOnAuth(user, completedRef.current);
+      needsInitialCloudSyncRef.current = false;
+      saveCachedProfile(profile);
+      setDisplayName(profile.displayName);
+      setPhotoUrl(profile.photoUrl);
+      setUnlimitedModeAllowed(profile.unlimitedModeAllowed);
+      saveLocalProfile({ displayName: profile.displayName, photoUrl: profile.photoUrl });
+      setCompletedLevels(mergedCompleted);
       try {
-        const { profile, mergedCompleted } = await syncPlayerOnAuth(user, completedRef.current);
-        needsInitialCloudSyncRef.current = false;
-        saveCachedProfile(profile);
-        setDisplayName(profile.displayName);
-        setPhotoUrl(profile.photoUrl);
-        setUnlimitedModeAllowed(profile.unlimitedModeAllowed);
-        setCompletedLevels(mergedCompleted);
-        try {
-          localStorage.setItem(STORAGE_KEY_COMPLETED, JSON.stringify(mergedCompleted));
-        } catch {
-          // LocalStorage fallback
-        }
-
-        // Flush any queued offline level records for this linked account
-        const flushRes = await syncPendingRecordsToCloud(
-          user,
-          profile.displayName,
-          profile.photoUrl,
-          mergedCompleted
-        );
-        setPendingSyncCount(flushRes.remainingIds.length);
-
-        const hasUrlLevel = new URLSearchParams(window.location.search).has('level');
-        if (!hasUrlLevel) {
-          const isUserAdmin = isAdminEmail(user.email);
-          const syncedLevelId = computeHighestUnlockedLevel(mergedCompleted, false);
-          const curUnlocked = isLevelUnlocked(
-            currentLevelIdRef.current,
-            syncedLevelId,
-            isUserAdmin
-          );
-          if (
-            viewRef.current !== 'playing' ||
-            !curUnlocked ||
-            Object.keys(mergedCompleted).length === 0
-          ) {
-            const syncedLevel = getAmazeGoLevel(syncedLevelId);
-            setCurrentLevel(syncedLevel);
-            setActiveArrows([...syncedLevel.arrows]);
-            setHearts(syncedLevel.maxHearts);
-            setHintsRemaining(MAX_HINTS_PER_LEVEL);
-            setMoves(0);
-            setBlockedCount(0);
-            setClearedByGoldenKey(false);
-            setShowShowcaseIntro(!!syncedLevel.isAnimatedShowcase);
-          }
-        }
-      } catch (err) {
-        needsInitialCloudSyncRef.current = true;
-        if (!isNetworkOfflineError(err)) {
-          console.error('Failed syncing player profile:', err);
-        }
-        const cached = loadCachedProfile(user.uid);
-        setDisplayName(cached?.displayName || user.displayName || user.email?.split('@')[0] || 'Player');
-        setPhotoUrl(cached?.photoUrl ?? user.photoURL ?? '');
-        setUnlimitedModeAllowed(
-          cached?.unlimitedModeAllowed ?? isAdminEmail(user.email)
-        );
-        setPendingSyncCount(loadPendingSyncIds(user.uid).length);
-      } finally {
-        setIsAuthLoading(false);
+        localStorage.setItem(STORAGE_KEY_COMPLETED, JSON.stringify(mergedCompleted));
+      } catch {
+        // LocalStorage fallback
       }
-    };
 
+      const flushRes = await syncPendingRecordsToCloud(
+        user,
+        profile.displayName,
+        profile.photoUrl,
+        mergedCompleted
+      );
+      setPendingSyncCount(flushRes.remainingIds.length);
+
+      const hasUrlLevel = new URLSearchParams(window.location.search).has('level');
+      if (!hasUrlLevel) {
+        const isUserAdmin = isAdminEmail(user.email);
+        const syncedLevelId = computeHighestUnlockedLevel(mergedCompleted, false);
+        const curUnlocked = isLevelUnlocked(
+          currentLevelIdRef.current,
+          syncedLevelId,
+          isUserAdmin
+        );
+        if (
+          viewRef.current !== 'playing' ||
+          !curUnlocked ||
+          Object.keys(mergedCompleted).length === 0
+        ) {
+          const syncedLevel = getAmazeGoLevel(syncedLevelId);
+          setCurrentLevel(syncedLevel);
+          setActiveArrows([...syncedLevel.arrows]);
+          setHearts(syncedLevel.maxHearts);
+          setHintsRemaining(MAX_HINTS_PER_LEVEL);
+          setMoves(0);
+          setBlockedCount(0);
+          setClearedByGoldenKey(false);
+          setShowShowcaseIntro(!!syncedLevel.isAnimatedShowcase);
+        }
+      }
+    } catch (err) {
+      needsInitialCloudSyncRef.current = true;
+      if (!isNetworkOfflineError(err)) {
+        console.error('Failed syncing player profile:', err);
+      }
+      const cached = loadCachedProfile(user.uid);
+      setDisplayName(
+        cached?.displayName || user.displayName || user.email?.split('@')[0] || 'Player'
+      );
+      setPhotoUrl(cached?.photoUrl ?? user.photoURL ?? '');
+      setUnlimitedModeAllowed(cached?.unlimitedModeAllowed ?? isAdminEmail(user.email));
+      setPendingSyncCount(loadPendingSyncIds(user.uid).length);
+    } finally {
+      setIsAuthLoading(false);
+    }
+  }, []);
+
+  // Firebase Auth listener + offline-safe hydration + automatic pending sync on reconnect
+  useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
-      if (unsubUserDoc) {
-        unsubUserDoc();
-        unsubUserDoc = null;
-      }
       setAuthUser(user);
+      setAuthReady(true);
+
       if (!user) {
         needsInitialCloudSyncRef.current = false;
-        setDisplayName('Guest Player');
-        setPhotoUrl('');
+        const localProf = loadLocalProfile();
+        setDisplayName(localProf.displayName);
+        setPhotoUrl(localProf.photoUrl);
         setUnlimitedModeAllowed(false);
         setPendingSyncCount(0);
         setSyncMessage(null);
@@ -348,7 +356,6 @@ function BrainFasterGameApp() {
         return;
       }
 
-      // Immediately hydrate cached profile so offline launches stay seamless
       const cached = loadCachedProfile(user.uid);
       if (cached) {
         setDisplayName(cached.displayName);
@@ -360,26 +367,6 @@ function BrainFasterGameApp() {
         setUnlimitedModeAllowed(isAdminEmail(user.email));
       }
       setPendingSyncCount(loadPendingSyncIds(user.uid).length);
-
-      // Listen live for Admin permission grants/revocations on this user doc
-      unsubUserDoc = onSnapshot(
-        doc(db, 'users', user.uid),
-        (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            const nextUnlimited =
-              isAdminEmail(user.email) || Boolean(d.unlimitedModeAllowed);
-            setUnlimitedModeAllowed(nextUnlimited);
-            const curCached = loadCachedProfile(user.uid);
-            if (curCached) {
-              saveCachedProfile({ ...curCached, unlimitedModeAllowed: nextUnlimited });
-            }
-          }
-        },
-        () => {
-          // Ignore transient offline listener errors
-        }
-      );
 
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         needsInitialCloudSyncRef.current = true;
@@ -405,201 +392,70 @@ function BrainFasterGameApp() {
         });
       }
     };
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         handleSyncResume();
       }
     };
+
     window.addEventListener('online', handleSyncResume);
     document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    // Handle deep link returns (brainfaster://auth#id_token=...) in the Android APK
-    let lastHandledDeepLink = '';
-    const pluginRemovers: Array<() => void> = [];
-    const handleIncomingAppUrl = async (url?: string) => {
-      if (!url || url === lastHandledDeepLink) return;
-      const tokens = parseApkAuthTokensFromInput(url);
-      if (!tokens) return;
-      lastHandledDeepLink = url;
-      setIsAuthLoading(true);
-      setAuthError(null);
-      setAuthErrorCode(null);
-      try {
-        await closeApkAuthBrowser();
-        await signInWithGoogleCredentialTokens(tokens.idToken, tokens.accessToken);
-        setSyncMessage('Google account linked! Syncing your data...');
-        setIsProfileOpen(true);
-      } catch (err) {
-        const formatted = formatFirebaseAuthError(err);
-        setAuthErrorCode(formatted.code);
-        setAuthError(
-          formatted.userMessage || 'Could not link your Google account. Please try again.'
-        );
-        setIsProfileOpen(true);
-      } finally {
-        setIsAuthLoading(false);
-      }
-    };
-
-    if (isCapacitorNative()) {
-      const cap = (
-        window as unknown as {
-          Capacitor?: {
-            Plugins?: {
-              App?: {
-                addListener?: (
-                  event: string,
-                  cb: (data: { url?: string; isActive?: boolean }) => void
-                ) => Promise<{ remove: () => void }> | { remove: () => void };
-                getLaunchUrl?: () => Promise<{ url?: string } | undefined>;
-              };
-            };
-          };
-        }
-      ).Capacitor;
-      const appPlugin = cap?.Plugins?.App;
-      if (appPlugin?.getLaunchUrl) {
-        void appPlugin
-          .getLaunchUrl()
-          .then((res) => {
-            if (res?.url) void handleIncomingAppUrl(res.url);
-          })
-          .catch(() => {
-            // Ignore launch URL lookup failures
-          });
-      }
-      if (appPlugin?.addListener) {
-        Promise.resolve(
-          appPlugin.addListener('appUrlOpen', (data) => {
-            void handleIncomingAppUrl(data?.url);
-          })
-        )
-          .then((handle) => {
-            if (handle?.remove) pluginRemovers.push(() => handle.remove());
-          })
-          .catch(() => {
-            // Ignore listener errors
-          });
-
-        Promise.resolve(
-          appPlugin.addListener('appStateChange', (data) => {
-            if (data?.isActive) handleSyncResume();
-          })
-        )
-          .then((handle) => {
-            if (handle?.remove) pluginRemovers.push(() => handle.remove());
-          })
-          .catch(() => {
-            // Ignore listener errors
-          });
-      }
-    }
 
     return () => {
       window.removeEventListener('online', handleSyncResume);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      pluginRemovers.forEach((rm) => {
-        try {
-          rm();
-        } catch {
-          // Ignore remove failures
-        }
-      });
-      if (unsubUserDoc) unsubUserDoc();
       unsub();
     };
-  }, []);
+  }, [performCloudSync]);
+
+  // Live single-document listener for Admin Unlimited Mode permission updates
+  const authUid = authUser?.uid;
+  const authEmail = authUser?.email;
+  useEffect(() => {
+    if (!authReady || !authUid) return;
+    const unsubscribe = onSnapshot(
+      doc(db, 'users', authUid),
+      (snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          const nextUnlimited =
+            isAdminEmail(authEmail) || Boolean(d.unlimitedModeAllowed);
+          setUnlimitedModeAllowed(nextUnlimited);
+          const curCached = loadCachedProfile(authUid);
+          if (curCached) {
+            saveCachedProfile({ ...curCached, unlimitedModeAllowed: nextUnlimited });
+          }
+        }
+      },
+      (err) => {
+        if (!isNetworkOfflineError(err)) {
+          console.error('Permission listener error:', err);
+        }
+      }
+    );
+    return unsubscribe;
+  }, [authReady, authUid, authEmail]);
 
   const handleGoogleLogin = async () => {
     setIsAuthLoading(true);
     setAuthError(null);
-    setAuthErrorCode(null);
     try {
-      if (isCapacitorNative()) {
-        await openApkAuthInBrowser();
-        setIsAuthLoading(false);
-        return;
-      }
-      const res = await signInWithGoogleAccount();
-      if (res.method === 'redirect') {
-        return;
-      }
-      setIsAuthLoading(false);
+      await signInWithGoogleAccount();
     } catch (err) {
       const formatted = formatFirebaseAuthError(err);
-      setAuthErrorCode(formatted.code);
       if (formatted.userMessage) {
         setAuthError(formatted.userMessage);
       }
-      setIsAuthLoading(false);
-    }
-  };
-
-  const handleSubmitSyncCode = async (rawCode: string): Promise<boolean> => {
-    const tokens = parseApkAuthTokensFromInput(rawCode);
-    if (!tokens) {
-      setAuthError('Invalid sync code. Copy the full sync code from Chrome and try again.');
-      return false;
-    }
-    setIsAuthLoading(true);
-    setAuthError(null);
-    setAuthErrorCode(null);
-    try {
-      await signInWithGoogleCredentialTokens(tokens.idToken, tokens.accessToken);
-      setSyncMessage('Google account linked! Syncing your data...');
-      return true;
-    } catch (err) {
-      const formatted = formatFirebaseAuthError(err);
-      setAuthErrorCode(formatted.code);
-      setAuthError(
-        formatted.userMessage || 'Could not link with that sync code. Please try again.'
-      );
-      return false;
     } finally {
       setIsAuthLoading(false);
-    }
-  };
-
-  const handleGoogleRedirectLogin = async () => {
-    setIsAuthLoading(true);
-    setAuthError(null);
-    setAuthErrorCode(null);
-    try {
-      await signInWithGoogleRedirectFallback();
-    } catch (err) {
-      const formatted = formatFirebaseAuthError(err);
-      setAuthErrorCode(formatted.code);
-      if (formatted.userMessage) {
-        setAuthError(formatted.userMessage);
-      }
-      setIsAuthLoading(false);
-    }
-  };
-
-  const handleSaveProfile = async (nextName: string, nextPhotoUrl: string) => {
-    if (!authUser) return;
-    const saved = await updatePlayerProfileCloud(
-      authUser,
-      nextName,
-      nextPhotoUrl,
-      completedRef.current
-    );
-    setDisplayName(saved.displayName);
-    setPhotoUrl(saved.photoUrl);
-    const cached = loadCachedProfile(authUser.uid);
-    if (cached) {
-      saveCachedProfile({
-        ...cached,
-        displayName: saved.displayName,
-        photoUrl: saved.photoUrl,
-      });
     }
   };
 
   const handleSyncNow = async () => {
     if (!authUser) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setSyncMessage('You are offline. Data will sync automatically once connected.');
+      setSyncMessage('Offline right now. Progress will sync once connected.');
       return;
     }
     setIsSyncingNow(true);
@@ -626,11 +482,11 @@ function BrainFasterGameApp() {
       setPendingSyncCount(flushRes.remainingIds.length);
       setSyncMessage(
         flushRes.remainingIds.length === 0
-          ? 'All data synced to your email!'
-          : `${flushRes.remainingIds.length} level(s) still waiting to sync.`
+          ? 'Synced with your Google account.'
+          : `${flushRes.remainingIds.length} level(s) waiting to sync.`
       );
     } catch {
-      setSyncMessage('Sync failed. Check your connection and try again.');
+      setSyncMessage('Sync paused. Please check your connection and try again.');
     } finally {
       setIsSyncingNow(false);
     }
@@ -639,6 +495,11 @@ function BrainFasterGameApp() {
   const handleSignOut = async () => {
     await signOutPlayer();
     setCompletedLevels({});
+    try {
+      localStorage.removeItem(STORAGE_KEY_COMPLETED);
+    } catch {
+      // Ignore
+    }
     const levelOne = getAmazeGoLevel(1);
     setCurrentLevel(levelOne);
     setActiveArrows([...levelOne.arrows]);
@@ -653,7 +514,85 @@ function BrainFasterGameApp() {
     setIsProfileOpen(false);
   };
 
-  // URL params support (?level=1&autostart=1) — run once on mount so gameplay never resets on progress change
+  const handleSaveProfile = (nextName: string, nextPhotoUrl: string) => {
+    const cleanName = nextName.trim() || 'Player';
+    setDisplayName(cleanName);
+    setPhotoUrl(nextPhotoUrl);
+    saveLocalProfile({ displayName: cleanName, photoUrl: nextPhotoUrl });
+
+    if (authUser && (typeof navigator === 'undefined' || navigator.onLine)) {
+      void updatePlayerProfileCloud(
+        authUser,
+        cleanName,
+        nextPhotoUrl,
+        completedRef.current
+      ).catch((err) => {
+        if (!isNetworkOfflineError(err)) {
+          console.error('Failed updating profile in cloud:', err);
+        }
+      });
+    }
+  };
+
+  const handleImportBackup = (data: {
+    displayName?: string;
+    photoUrl?: string;
+    completedLevels: CompletedLevelsMap;
+  }) => {
+    const nextName =
+      typeof data.displayName === 'string' && data.displayName.trim()
+        ? data.displayName.trim()
+        : displayName;
+    const nextPhoto = typeof data.photoUrl === 'string' ? data.photoUrl : photoUrl;
+    setDisplayName(nextName);
+    setPhotoUrl(nextPhoto);
+    saveLocalProfile({ displayName: nextName, photoUrl: nextPhoto });
+
+    const merged: CompletedLevelsMap = { ...completedRef.current };
+    const importedIds: number[] = [];
+    for (const [idStr, rec] of Object.entries(data.completedLevels)) {
+      const id = Number(idStr);
+      if (!Number.isInteger(id) || id < 1 || id > TOTAL_LEVELS) continue;
+      importedIds.push(id);
+      const prev = merged[id];
+      if (!prev) {
+        merged[id] = rec;
+      } else {
+        merged[id] = {
+          stars: Math.max(prev.stars, rec.stars),
+          bestMoves: Math.min(prev.bestMoves, rec.bestMoves),
+          bestTimeSeconds:
+            prev.bestTimeSeconds !== undefined && rec.bestTimeSeconds !== undefined
+              ? Math.min(prev.bestTimeSeconds, rec.bestTimeSeconds)
+              : rec.bestTimeSeconds ?? prev.bestTimeSeconds,
+          minBumps:
+            prev.minBumps !== undefined && rec.minBumps !== undefined
+              ? Math.min(prev.minBumps, rec.minBumps)
+              : rec.minBumps ?? prev.minBumps,
+        };
+      }
+    }
+
+    setCompletedLevels(merged);
+    try {
+      localStorage.setItem(STORAGE_KEY_COMPLETED, JSON.stringify(merged));
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (authUser && importedIds.length > 0) {
+      let queued: number[] = [];
+      for (const id of importedIds) {
+        queued = enqueuePendingSyncId(authUser.uid, id);
+      }
+      setPendingSyncCount(queued.length);
+    }
+
+    const nextUnlocked = computeHighestUnlockedLevel(merged, isAdmin);
+    loadLevel(nextUnlocked, nextUnlocked, isAdmin);
+  };
+
+  // URL params support (?level=1&autostart=1)
   useEffect(() => {
     if (urlInitDoneRef.current) return;
     urlInitDoneRef.current = true;
@@ -728,7 +667,7 @@ function BrainFasterGameApp() {
     isAdminPanelOpen,
   ]);
 
-  // Victory detection + sequential unlock + Firestore time record sync
+  // Victory detection + local save + optional Google Sync queue
   useEffect(() => {
     if (
       view === 'playing' &&
@@ -918,15 +857,15 @@ function BrainFasterGameApp() {
     if (!canPlayUnlimited) {
       setUnlimitedNotice(
         authUser
-          ? 'Unlimited Mode requires Admin approval.'
-          : 'Sign in with Google first, then request Admin approval for Unlimited Mode.'
+          ? 'Ask Admin to enable Unlimited Mode for your account.'
+          : 'Sign in with Google Sync to check Unlimited Mode permission.'
       );
       if (unlimitedNoticeTimerRef.current) {
         clearTimeout(unlimitedNoticeTimerRef.current);
       }
       unlimitedNoticeTimerRef.current = setTimeout(() => {
         setUnlimitedNotice(null);
-      }, 4200);
+      }, 3800);
       return;
     }
     setUnlimitedNotice(null);
@@ -986,21 +925,19 @@ function BrainFasterGameApp() {
         email={authUser?.email || null}
         displayName={displayName}
         photoUrl={photoUrl}
-        googlePhotoUrl={authUser?.photoURL || null}
         completedCount={completedCount}
         highestUnlockedLevel={highestUnlockedLevel}
+        completedLevels={completedLevels}
         authError={authError}
-        authErrorCode={authErrorCode}
         pendingSyncCount={pendingSyncCount}
         isSyncingNow={isSyncingNow}
         syncMessage={syncMessage}
-        onGoogleLogin={handleGoogleLogin}
-        onGoogleRedirectLogin={handleGoogleRedirectLogin}
-        onSubmitSyncCode={handleSubmitSyncCode}
-        onSyncNow={handleSyncNow}
-        onSaveProfile={handleSaveProfile}
-        onSignOut={handleSignOut}
+        onGoogleLogin={() => void handleGoogleLogin()}
+        onSyncNow={() => void handleSyncNow()}
+        onSignOut={() => void handleSignOut()}
         onOpenAdminPanel={() => setIsAdminPanelOpen(true)}
+        onSaveProfile={handleSaveProfile}
+        onImportBackup={handleImportBackup}
         onClose={() => {
           setSyncMessage(null);
           setIsProfileOpen(false);
@@ -1016,11 +953,8 @@ function BrainFasterGameApp() {
 
       <RecordsLeaderboardModal
         isOpen={isRecordsOpen}
-        isSignedIn={!!authUser}
-        currentUid={authUser?.uid || null}
-        currentLevelId={currentLevel.id}
+        displayName={displayName}
         completedLevels={completedLevels}
-        onRequestLogin={() => setIsProfileOpen(true)}
         onClose={() => setIsRecordsOpen(false)}
       />
 
@@ -1197,11 +1131,4 @@ function BrainFasterGameApp() {
       )}
     </div>
   );
-}
-
-export default function App() {
-  if (isApkAuthMode()) {
-    return <ApkAuthBridgeScreen />;
-  }
-  return <BrainFasterGameApp />;
 }

@@ -308,7 +308,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* Card 2: Save Your Progress, Levels, Arrow Color & How to Play */}
+          {/* Card 2: Google Sync & Profile, Admin, Levels, Arrow Color & How to Play */}
           <section className="bg-white rounded-[20px] shadow-[0_2px_12px_rgba(16,45,32,0.05)] px-4 divide-y divide-[#eef3f0]">
             <button
               type="button"
@@ -322,13 +322,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <User className="w-[21px] h-[21px] text-[#6d7c75] shrink-0" strokeWidth={1.75} />
                 <div className="min-w-0">
                   <span className="text-[15px] font-medium text-[#3c4a43] block">
-                    Save Your Progress
+                    Google Sync &amp; Profile
                   </span>
-                  {isSignedIn && (
-                    <span className="text-[11px] font-semibold text-[#0c7b88] truncate block">
-                      Synced: {displayName}
-                    </span>
-                  )}
+                  <span className="text-[11px] font-semibold text-[#0c7b88] truncate block">
+                    {isSignedIn ? `Synced: ${displayName}` : `${displayName} • Offline`}
+                  </span>
                 </div>
               </div>
               <ChevronRight className="w-5 h-5 text-[#6d7c75] shrink-0" />
@@ -348,10 +346,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <Users className="w-[21px] h-[21px] text-emerald-700 shrink-0" strokeWidth={1.75} />
                   <div className="min-w-0">
                     <span className="text-[15px] font-bold text-emerald-800 block">
-                      Admin: Users &amp; Unlimited Mode
+                      Admin: Sync &amp; Permissions
                     </span>
                     <span className="text-[11px] font-semibold text-emerald-700/80 block">
-                      View signed-in users &amp; manage unlimited access
+                      Manage synced players &amp; Unlimited Mode access
                     </span>
                   </div>
                 </div>
@@ -708,10 +706,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <div className="text-xs text-[#4d6257] space-y-2 mt-3 leading-relaxed">
                   <p>
-                    <strong>Brain Faster (Habib Gaming)</strong> stores your game
-                    progress, sound/music preferences, and level speed records locally
-                    and, if you choose to sign in with Google, syncs your profile
-                    name, avatar, and best times securely via Firebase Firestore.
+                    <strong>Brain Faster (Habib Gaming)</strong> saves your progress,
+                    preferences, and speed records offline on your device. Optional Google
+                    Sign-In is used strictly to sync your progress across devices and
+                    verify Admin permissions via Firebase Firestore.
                   </p>
                 </div>
                 <button
@@ -830,7 +828,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       1
                     </span>
                     <p>
-                      <strong>Step-by-Step Unlock:</strong> Clear Level 1 to open Level 2, and unlock all levels one by one. Admin accounts unlock all 500 levels immediately.
+                      <strong>Step-by-Step Unlock:</strong> Clear Level 1 to open Level 2, and unlock all 500 levels one by one. Admin accounts unlock all 500 levels and can grant Unlimited Mode permission.
                     </p>
                   </div>
 
@@ -848,7 +846,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       3
                     </span>
                     <p>
-                      <strong>Google Sync &amp; Speed Records:</strong> Sign in with Google to customize your name and photo, sync offline progress, and save top speed records on every level.
+                      <strong>Offline Play &amp; Optional Google Sync:</strong> Play offline anytime, export a backup file, or sign in with Google to sync your progress and permissions.
                     </p>
                   </div>
                 </div>
@@ -891,8 +889,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     procedural levels.
                   </p>
                   <p>
-                    Leaderboard rankings reflect verified completion counts and fastest
-                    clear times. Please use respectful display names on public charts.
+                    All progress and speed records are saved offline on your device. You
+                    can export a backup file anytime from My Profile to keep your progress
+                    safe.
                   </p>
                 </div>
                 <button

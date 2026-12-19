@@ -8,9 +8,8 @@ import {
   Lock,
   Trophy,
   Award,
-  LogIn,
-  ShieldCheck,
   Settings,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { amazeGoAudio } from '../game/amazeGoAudio';
@@ -99,30 +98,21 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
                 onOpenProfile();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fbf6ea] hover:bg-[#efe4ce] text-[#5c4b37] border border-[#e0d2b8] text-[11px] font-bold shadow-sm active:scale-95 transition-all max-w-[205px]"
-              aria-label={isSignedIn ? 'Open Player Profile' : 'Sign in with Google'}
+              aria-label="Open Player Profile"
             >
-              {isSignedIn ? (
-                <>
-                  {photoUrl ? (
-                    <img
-                      src={photoUrl}
-                      alt={displayName}
-                      className="w-4 h-4 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-4 h-4 rounded-full bg-[#1d4ed8] text-white text-[9px] font-black flex items-center justify-center shrink-0">
-                      {displayName.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="truncate font-extrabold">{displayName}</span>
-                  {isAdmin && <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
-                </>
+              {photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt={displayName}
+                  className="w-4 h-4 rounded-full object-cover shrink-0"
+                />
               ) : (
-                <>
-                  <LogIn className="w-3.5 h-3.5 text-[#1d4ed8] shrink-0" />
-                  <span>Google Login</span>
-                </>
+                <span className="w-4 h-4 rounded-full bg-[#1d4ed8] text-white text-[9px] font-black flex items-center justify-center shrink-0">
+                  {displayName.slice(0, 1).toUpperCase()}
+                </span>
               )}
+              <span className="truncate font-extrabold">{displayName}</span>
+              {isAdmin && <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />}
             </button>
 
             <span
@@ -148,7 +138,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
                 onOpenAdminPanel();
               }}
               className="p-2.5 rounded-2xl bg-emerald-600/15 shadow-sm border border-emerald-600/30 text-emerald-800 hover:bg-emerald-600/25 active:scale-95 transition-all"
-              title="Admin: Logged-in Users & Unlimited Mode"
+              title="Admin: Sync & Permissions"
               aria-label="Admin Users Panel"
               data-testid="admin-panel-button"
             >
@@ -162,8 +152,8 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
               onOpenRecords();
             }}
             className="p-2.5 rounded-2xl bg-[#fbf6ea] shadow-sm border border-[#e2d4ba] text-amber-700 hover:bg-[#efe4ce] active:scale-95 transition-all"
-            title="Records & 1st/2nd Leaderboard"
-            aria-label="Records and Leaderboard"
+            title="My Records"
+            aria-label="My Records"
           >
             <Trophy className="w-5 h-5" />
           </button>
@@ -196,7 +186,10 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
           Brain Faster
         </h1>
         <p className="text-xs sm:text-sm font-semibold text-[#8c7a64] mt-1.5 max-w-xs">
-          Habib Gaming &bull; {isAdmin ? `Admin: All ${TOTAL_LEVELS} Unlocked` : `Unlocked: Level 1–${highestUnlockedLevel} / ${TOTAL_LEVELS}`}
+          Habib Gaming &bull;{' '}
+          {isAdmin
+            ? `Admin: All ${TOTAL_LEVELS} Unlocked`
+            : `${isSignedIn ? 'Synced' : 'Offline'} • Level 1–${highestUnlockedLevel} / ${TOTAL_LEVELS}`}
         </p>
 
         {/* Horizontal Sequential Level Progression Strip */}
@@ -277,7 +270,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
           )}
         </button>
 
-        {/* Action Row: Level Map, Records/1st-2nd Chart, Profile */}
+        {/* Action Row: Level Map, My Records, My Profile */}
         <div className="grid grid-cols-3 gap-1.5">
           <button
             onClick={() => {
@@ -298,7 +291,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
             className="py-2.5 px-2 rounded-2xl bg-amber-600/12 hover:bg-amber-600/20 text-amber-900 font-bold text-[11px] shadow-sm border border-amber-600/25 flex items-center justify-center gap-1 active:scale-95 transition-all"
           >
             <Trophy className="w-3.5 h-3.5 text-amber-700" />
-            <span>1st/2nd Chart</span>
+            <span>My Records</span>
           </button>
 
           <button
@@ -328,7 +321,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
         >
           <div className="flex items-center gap-2 min-w-0">
             {!canPlayUnlimited ? (
-              <Lock className="w-4 h-4 text-[#993b3b] shrink-0" />
+              <Lock className="w-4 h-4 text-[#8c7a64] shrink-0" />
             ) : isZenMode ? (
               <InfinityIcon className="w-4 h-4 text-teal-600 shrink-0" />
             ) : (
@@ -336,7 +329,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
             )}
             <span className="text-[#5c4b37] truncate">
               {!canPlayUnlimited
-                ? 'Unlimited Mode: Admin Permission Required'
+                ? 'Unlimited Mode: Permission Required'
                 : isZenMode
                 ? 'Mode: Unlimited (Infinite Hearts)'
                 : 'Mode: Standard (3 / 2 / 1 Hearts)'}
@@ -351,7 +344,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
         {unlimitedNotice && (
           <p
             data-testid="unlimited-mode-notice"
-            className="text-[11px] font-bold text-center text-[#993b3b] bg-rose-50 border border-rose-200 rounded-xl px-3 py-1.5"
+            className="text-[11px] font-semibold text-center text-[#6b563c] bg-[#f3e9d3] border border-[#dfcfaf] rounded-xl px-3 py-1.5"
           >
             {unlimitedNotice}
           </p>
