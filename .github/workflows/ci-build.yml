@@ -156,10 +156,26 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../Brain-Faster.apk
           ls -lh ../Brain-Faster.apk
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            echo "### Android Debug Keystore SHA-1" >> "$GITHUB_STEP_SUMMARY"
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+
+          {
+            echo "### Android Debug Signing Certificate (for Firebase)"
+            echo ""
+            echo '```'
+            REPORT=$(./gradlew :app:signingReport --no-daemon 2>/dev/null || true)
+            DEBUG_CERTS=$(printf '%s\n' "$REPORT" | awk '/Variant: debug/{flag=1} /^----------/{if(flag) exit} flag && /(SHA1:|SHA-256:)/{print}')
+            if [ -n "$DEBUG_CERTS" ]; then
+              printf '%s\n' "$DEBUG_CERTS"
+            else
+              KS_PATH=$(find "$HOME" /root -name "debug.keystore" 2>/dev/null | head -n 1 || true)
+              if [ -n "$KS_PATH" ]; then
+                echo "Keystore: $KS_PATH"
+                keytool -list -v -keystore "$KS_PATH" -alias androiddebugkey -storepass android -keypass android 2>/dev/null | grep -E "SHA1:|SHA256:" || true
+              else
+                echo "Could not locate debug keystore automatically. Check Build Android APK log."
+              fi
+            fi
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Brain-Faster.apk
         uses: actions/upload-artifact@v6
