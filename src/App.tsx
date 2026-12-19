@@ -19,22 +19,30 @@ import {
 import {
   auth,
   db,
+  closeApkAuthBrowser,
   consumeGoogleRedirectResult,
   enqueuePendingSyncId,
   formatFirebaseAuthError,
   isNetworkOfflineError,
   loadCachedProfile,
   loadPendingSyncIds,
+  openApkAuthInBrowser,
   removeSyncedIdsFromQueue,
   saveCachedProfile,
   saveLevelRecordCloud,
   signInWithGoogleAccount,
+  signInWithGoogleCredentialTokens,
   signInWithGoogleRedirectFallback,
   signOutPlayer,
   syncPendingRecordsToCloud,
   syncPlayerOnAuth,
   updatePlayerProfileCloud,
 } from './firebase';
+import {
+  isApkAuthMode,
+  isCapacitorNative,
+  parseApkAuthTokensFromInput,
+} from './game/apkAuthBridge';
 import { AmazeGoTitleScreen } from './components/AmazeGoTitleScreen';
 import { BrainFasterSplashScreen } from './components/BrainFasterSplashScreen';
 import { AmazeGoHUD } from './components/AmazeGoHUD';
@@ -48,6 +56,7 @@ import { SoundPickerModal } from './components/SoundPickerModal';
 import { SettingsModal } from './components/SettingsModal';
 import { AmazeGoShowcaseIntro } from './components/AmazeGoShowcaseIntro';
 import { AdminUsersModal } from './components/AdminUsersModal';
+import { ApkAuthBridgeScreen } from './components/ApkAuthBridgeScreen';
 
 const STORAGE_KEY_COMPLETED = 'amazego_completed_levels';
 
@@ -60,7 +69,7 @@ function loadLocalCompleted(): CompletedLevelsMap {
   }
 }
 
-export default function App() {
+function BrainFasterGameApp() {
   const [view, setView] = useState<'splash' | 'title' | 'playing'>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -380,9 +389,9 @@ export default function App() {
       await performCloudSync(user);
     });
 
-    const handleOnline = () => {
+    const handleSyncResume = () => {
       const user = authUserRef.current;
-      if (!user) return;
+      if (!user || (typeof navigator !== 'undefined' && !navigator.onLine)) return;
       if (needsInitialCloudSyncRef.current) {
         void performCloudSync(user);
       } else if (loadPendingSyncIds(user.uid).length > 0) {
@@ -396,10 +405,106 @@ export default function App() {
         });
       }
     };
-    window.addEventListener('online', handleOnline);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        handleSyncResume();
+      }
+    };
+    window.addEventListener('online', handleSyncResume);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Handle deep link returns (brainfaster://auth#id_token=...) in the Android APK
+    let lastHandledDeepLink = '';
+    const pluginRemovers: Array<() => void> = [];
+    const handleIncomingAppUrl = async (url?: string) => {
+      if (!url || url === lastHandledDeepLink) return;
+      const tokens = parseApkAuthTokensFromInput(url);
+      if (!tokens) return;
+      lastHandledDeepLink = url;
+      setIsAuthLoading(true);
+      setAuthError(null);
+      setAuthErrorCode(null);
+      try {
+        await closeApkAuthBrowser();
+        await signInWithGoogleCredentialTokens(tokens.idToken, tokens.accessToken);
+        setSyncMessage('Google account linked! Syncing your data...');
+        setIsProfileOpen(true);
+      } catch (err) {
+        const formatted = formatFirebaseAuthError(err);
+        setAuthErrorCode(formatted.code);
+        setAuthError(
+          formatted.userMessage || 'Could not link your Google account. Please try again.'
+        );
+        setIsProfileOpen(true);
+      } finally {
+        setIsAuthLoading(false);
+      }
+    };
+
+    if (isCapacitorNative()) {
+      const cap = (
+        window as unknown as {
+          Capacitor?: {
+            Plugins?: {
+              App?: {
+                addListener?: (
+                  event: string,
+                  cb: (data: { url?: string; isActive?: boolean }) => void
+                ) => Promise<{ remove: () => void }> | { remove: () => void };
+                getLaunchUrl?: () => Promise<{ url?: string } | undefined>;
+              };
+            };
+          };
+        }
+      ).Capacitor;
+      const appPlugin = cap?.Plugins?.App;
+      if (appPlugin?.getLaunchUrl) {
+        void appPlugin
+          .getLaunchUrl()
+          .then((res) => {
+            if (res?.url) void handleIncomingAppUrl(res.url);
+          })
+          .catch(() => {
+            // Ignore launch URL lookup failures
+          });
+      }
+      if (appPlugin?.addListener) {
+        Promise.resolve(
+          appPlugin.addListener('appUrlOpen', (data) => {
+            void handleIncomingAppUrl(data?.url);
+          })
+        )
+          .then((handle) => {
+            if (handle?.remove) pluginRemovers.push(() => handle.remove());
+          })
+          .catch(() => {
+            // Ignore listener errors
+          });
+
+        Promise.resolve(
+          appPlugin.addListener('appStateChange', (data) => {
+            if (data?.isActive) handleSyncResume();
+          })
+        )
+          .then((handle) => {
+            if (handle?.remove) pluginRemovers.push(() => handle.remove());
+          })
+          .catch(() => {
+            // Ignore listener errors
+          });
+      }
+    }
 
     return () => {
-      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('online', handleSyncResume);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      pluginRemovers.forEach((rm) => {
+        try {
+          rm();
+        } catch {
+          // Ignore remove failures
+        }
+      });
       if (unsubUserDoc) unsubUserDoc();
       unsub();
     };
@@ -410,6 +515,11 @@ export default function App() {
     setAuthError(null);
     setAuthErrorCode(null);
     try {
+      if (isCapacitorNative()) {
+        await openApkAuthInBrowser();
+        setIsAuthLoading(false);
+        return;
+      }
       const res = await signInWithGoogleAccount();
       if (res.method === 'redirect') {
         return;
@@ -421,6 +531,31 @@ export default function App() {
       if (formatted.userMessage) {
         setAuthError(formatted.userMessage);
       }
+      setIsAuthLoading(false);
+    }
+  };
+
+  const handleSubmitSyncCode = async (rawCode: string): Promise<boolean> => {
+    const tokens = parseApkAuthTokensFromInput(rawCode);
+    if (!tokens) {
+      setAuthError('Invalid sync code. Copy the full sync code from Chrome and try again.');
+      return false;
+    }
+    setIsAuthLoading(true);
+    setAuthError(null);
+    setAuthErrorCode(null);
+    try {
+      await signInWithGoogleCredentialTokens(tokens.idToken, tokens.accessToken);
+      setSyncMessage('Google account linked! Syncing your data...');
+      return true;
+    } catch (err) {
+      const formatted = formatFirebaseAuthError(err);
+      setAuthErrorCode(formatted.code);
+      setAuthError(
+        formatted.userMessage || 'Could not link with that sync code. Please try again.'
+      );
+      return false;
+    } finally {
       setIsAuthLoading(false);
     }
   };
@@ -861,6 +996,7 @@ export default function App() {
         syncMessage={syncMessage}
         onGoogleLogin={handleGoogleLogin}
         onGoogleRedirectLogin={handleGoogleRedirectLogin}
+        onSubmitSyncCode={handleSubmitSyncCode}
         onSyncNow={handleSyncNow}
         onSaveProfile={handleSaveProfile}
         onSignOut={handleSignOut}
@@ -1061,4 +1197,11 @@ export default function App() {
       )}
     </div>
   );
+}
+
+export default function App() {
+  if (isApkAuthMode()) {
+    return <ApkAuthBridgeScreen />;
+  }
+  return <BrainFasterGameApp />;
 }

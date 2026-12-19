@@ -18,6 +18,7 @@ import {
 import { RANK_TIERS, TOTAL_GAME_LEVELS, getRankTier } from '../game/playerProgression';
 import { amazeGoAudio } from '../game/amazeGoAudio';
 import { isInsideIframe } from '../firebase';
+import { isCapacitorNative } from '../game/apkAuthBridge';
 
 interface PlayerAuthProfileModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ interface PlayerAuthProfileModalProps {
   syncMessage?: string | null;
   onGoogleLogin: () => Promise<void>;
   onGoogleRedirectLogin?: () => Promise<void>;
+  onSubmitSyncCode?: (rawCode: string) => Promise<boolean>;
   onSyncNow?: () => Promise<void>;
   onSaveProfile: (name: string, photoUrl: string) => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -103,6 +105,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
   syncMessage = null,
   onGoogleLogin,
   onGoogleRedirectLogin,
+  onSubmitSyncCode,
   onSyncNow,
   onSaveProfile,
   onSignOut,
@@ -114,7 +117,11 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [showCodePaste, setShowCodePaste] = useState(false);
+  const [syncCodeDraft, setSyncCodeDraft] = useState('');
+  const [applyingCode, setApplyingCode] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const isNativeApp = isCapacitorNative();
 
   useEffect(() => {
     if (isOpen) {
@@ -122,10 +129,27 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
       setDraftPhoto(photoUrl);
       setLocalError(null);
       setSavedNotice(false);
+      setSyncCodeDraft('');
     }
   }, [isOpen, displayName, photoUrl]);
 
   if (!isOpen) return null;
+
+  const handleApplySyncCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onSubmitSyncCode || !syncCodeDraft.trim()) return;
+    setLocalError(null);
+    setApplyingCode(true);
+    try {
+      const ok = await onSubmitSyncCode(syncCodeDraft);
+      if (ok) {
+        setSyncCodeDraft('');
+        setShowCodePaste(false);
+      }
+    } finally {
+      setApplyingCode(false);
+    }
+  };
 
   const tier = getRankTier(completedCount);
 
@@ -205,7 +229,9 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                 Offline Play &bull; Email Data Sync
               </h3>
               <p className="text-xs font-medium text-[#7c6951] leading-relaxed">
-                Play completely offline without internet. Tap below once to link your Google account—after that, your level progress will sync automatically whenever you&apos;re online.
+                {isNativeApp
+                  ? 'Play completely offline anytime. Tap below to sign in with Google in Chrome—once linked, the app reopens automatically and syncs your progress whenever online.'
+                  : "Play completely offline without internet. Tap below once to link your Google account—after that, your level progress will sync automatically whenever you're online."}
               </p>
             </div>
 
@@ -223,14 +249,54 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                 amazeGoAudio.playClick();
                 void onGoogleLogin();
               }}
-              disabled={isAuthLoading}
+              disabled={isAuthLoading || applyingCode}
               className="w-full py-3.5 px-4 rounded-2xl bg-[#18181b] hover:bg-[#27272a] disabled:opacity-60 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2.5 active:scale-95 transition-all"
             >
               <LogIn className="w-4 h-4" />
-              <span>{isAuthLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+              <span>
+                {isAuthLoading
+                  ? 'Connecting...'
+                  : isNativeApp
+                  ? 'Sign in with Google in Chrome'
+                  : 'Sign in with Google'}
+              </span>
             </button>
 
-            {authError && authErrorCode !== 'auth/unauthorized-domain' && (
+            {isNativeApp && onSubmitSyncCode && (
+              <div className="pt-1 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    amazeGoAudio.playClick();
+                    setShowCodePaste((prev) => !prev);
+                  }}
+                  className="text-[11px] font-bold text-[#7c6951] underline underline-offset-2 hover:text-[#3f3122]"
+                >
+                  {showCodePaste ? 'Hide sync code box' : 'Have a sync code? Paste it here'}
+                </button>
+
+                {showCodePaste && (
+                  <form onSubmit={(e) => void handleApplySyncCode(e)} className="space-y-2 text-left">
+                    <textarea
+                      value={syncCodeDraft}
+                      onChange={(e) => setSyncCodeDraft(e.target.value)}
+                      rows={3}
+                      placeholder="Paste your sync code from Chrome..."
+                      className="w-full rounded-xl bg-white border border-[#d9c7a7] px-3 py-2 text-[11px] font-medium text-[#3f3122] focus:outline-none focus:border-[#1d4ed8]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={applyingCode || !syncCodeDraft.trim()}
+                      className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-extrabold active:scale-95 transition-all"
+                    >
+                      {applyingCode ? 'Linking account...' : 'Link Account with Code'}
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {!isNativeApp && authError && authErrorCode !== 'auth/unauthorized-domain' && (
               <div className="pt-1">
                 {!isInsideIframe() && onGoogleRedirectLogin ? (
                   <button

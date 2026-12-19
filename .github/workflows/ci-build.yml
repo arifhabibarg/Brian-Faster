@@ -44,7 +44,7 @@ jobs:
 
       - name: Setup Capacitor Android
         run: |
-          bun add --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          bun add --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/app@7 @capacitor/browser@7
           cat << 'EOF' > capacitor.config.json
           {
             "appId": "com.habibgaming.brainfaster",
@@ -57,6 +57,28 @@ jobs:
           EOF
           rm -rf android
           npx --no-install cap add android
+          python3 - << 'PY'
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              content = f.read()
+          if 'android:scheme="brainfaster"' not in content:
+              intent_filter = (
+                  "\n            <intent-filter>\n"
+                  '                <action android:name="android.intent.action.VIEW" />\n'
+                  '                <category android:name="android.intent.category.DEFAULT" />\n'
+                  '                <category android:name="android.intent.category.BROWSABLE" />\n'
+                  '                <data android:scheme="brainfaster" android:host="auth" />\n'
+                  "            </intent-filter>\n        "
+              )
+              target = "</activity>"
+              idx = content.find(target)
+              if idx == -1:
+                  raise RuntimeError("Could not find </activity> in AndroidManifest.xml")
+              content = content[:idx] + intent_filter + content[idx:]
+              with open(manifest_path, "w", encoding="utf-8") as f:
+                  f.write(content)
+          print("Deep link intent-filter verified in AndroidManifest.xml")
+          PY
           npx --no-install cap sync android
 
       - name: Apply Brain Faster launcher icon

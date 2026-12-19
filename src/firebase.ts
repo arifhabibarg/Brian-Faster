@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signInWithRedirect,
+  signInWithCredential,
   getRedirectResult,
   setPersistence,
   browserLocalPersistence,
@@ -46,6 +47,7 @@ import {
   sortGlobalLeaderboard,
   sortLevelRecords,
 } from './game/playerProgression';
+import { APK_AUTH_BRIDGE_URL } from './game/apkAuthBridge';
 
 const STORAGE_KEY_COMPLETED = 'amazego_completed_levels';
 const STORAGE_KEY_LAST_UID = 'amazego_last_uid';
@@ -378,6 +380,102 @@ export function formatFirebaseAuthError(err: unknown): {
 export async function consumeGoogleRedirectResult(): Promise<User | null> {
   const result = await getRedirectResult(auth);
   return result?.user || null;
+}
+
+export async function consumeGoogleRedirectCredential(): Promise<{
+  user: User;
+  idToken: string;
+  accessToken: string;
+} | null> {
+  const result = await getRedirectResult(auth);
+  if (!result?.user) return null;
+  const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+  return {
+    user: result.user,
+    idToken: oauthCred?.idToken || '',
+    accessToken: oauthCred?.accessToken || '',
+  };
+}
+
+export async function signInWithGoogleAccountWithTokens(): Promise<{
+  user: User | null;
+  idToken: string;
+  accessToken: string;
+  method: 'popup' | 'redirect';
+}> {
+  try {
+    const cred = await signInWithPopup(auth, googleProvider);
+    const oauthCred = GoogleAuthProvider.credentialFromResult(cred);
+    return {
+      user: cred.user,
+      idToken: oauthCred?.idToken || '',
+      accessToken: oauthCred?.accessToken || '',
+      method: 'popup',
+    };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (
+      !isInsideIframe() &&
+      (code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment')
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return { user: null, idToken: '', accessToken: '', method: 'redirect' };
+    }
+    throw err;
+  }
+}
+
+export async function signInWithGoogleCredentialTokens(
+  idToken?: string | null,
+  accessToken?: string | null
+): Promise<User> {
+  const cleanId = (idToken || '').trim() || undefined;
+  const cleanAccess = (accessToken || '').trim() || undefined;
+  if (!cleanId && !cleanAccess) {
+    throw new Error('Missing Google sign-in token.');
+  }
+  const credential = GoogleAuthProvider.credential(cleanId, cleanAccess);
+  const cred = await signInWithCredential(auth, credential);
+  return cred.user;
+}
+
+interface CapacitorBrowserPlugin {
+  open?: (options: { url: string }) => Promise<void>;
+  close?: () => Promise<void>;
+}
+
+function getCapacitorBrowserPlugin(): CapacitorBrowserPlugin | null {
+  if (typeof window === 'undefined') return null;
+  const cap = (
+    window as unknown as {
+      Capacitor?: { Plugins?: { Browser?: CapacitorBrowserPlugin } };
+    }
+  ).Capacitor;
+  return cap?.Plugins?.Browser || null;
+}
+
+export async function openApkAuthInBrowser(): Promise<void> {
+  const browserPlugin = getCapacitorBrowserPlugin();
+  if (browserPlugin?.open) {
+    await browserPlugin.open({ url: APK_AUTH_BRIDGE_URL });
+    return;
+  }
+  window.location.href = APK_AUTH_BRIDGE_URL;
+}
+
+export async function closeApkAuthBrowser(): Promise<void> {
+  const browserPlugin = getCapacitorBrowserPlugin();
+  if (browserPlugin?.close) {
+    try {
+      await browserPlugin.close();
+    } catch {
+      // Ignore if browser tab is already closed
+    }
+  }
 }
 
 export async function signInWithGoogleAccount(): Promise<{
