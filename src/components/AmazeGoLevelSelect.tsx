@@ -44,7 +44,7 @@ export const AmazeGoLevelSelect: React.FC<AmazeGoLevelSelectProps> = ({
     if (!isLevelUnlocked(lvlId, highestUnlockedLevel, isAdmin)) {
       amazeGoAudio.playBlocked();
       setLockMessage(
-        `Level ${lvlId} লক করা আছে! আগে Level ${highestUnlockedLevel} কমপ্লিট করুন।`
+        `Level ${lvlId} is locked! Complete Level ${highestUnlockedLevel} first.`
       );
       setTimeout(() => setLockMessage(null), 2600);
       return;
@@ -93,7 +93,7 @@ export const AmazeGoLevelSelect: React.FC<AmazeGoLevelSelectProps> = ({
               )}
             </div>
             <p className="text-xs text-[#8c7a64] mt-0.5">
-              একটা লেভেল জিতলে পরের লেভেল ওপেন হবে &bull; প্রতি ৫ম: Art &bull; ২০১+ প্রতি ১০ম: Boss Animated
+              Clear a level to unlock the next &bull; Every 5th: Art &bull; 201+ every 10th: Boss Animated
             </p>
           </div>
 

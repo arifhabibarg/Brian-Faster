@@ -273,7 +273,7 @@ test('Hard levels generate non-serial cross-locked mazes with wide mixed arrow s
 
   // Verify Flower, Bengali, Alphabet, and distinct themes on 225 vs 230
   assert.equal(getAmazeGoLevel(5).artThemeName, 'Lotus Bloom');
-  assert.equal(getAmazeGoLevel(10).artThemeName, 'বাংলা অ');
+  assert.equal(getAmazeGoLevel(10).artThemeName, 'Glyph O');
   assert.equal(getAmazeGoLevel(15).artThemeName, 'Letter A');
   assert.notEqual(getAmazeGoLevel(225).artThemeName, getAmazeGoLevel(230).artThemeName);
 });

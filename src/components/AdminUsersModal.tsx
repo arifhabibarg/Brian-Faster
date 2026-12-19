@@ -21,16 +21,16 @@ interface AdminUsersModalProps {
 }
 
 function formatLastSeen(ms: number): string {
-  if (!ms) return 'সম্প্রতি';
+  if (!ms) return 'Recently';
   try {
-    return new Date(ms).toLocaleDateString('bn-BD', {
+    return new Date(ms).toLocaleDateString('en-US', {
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
       minute: '2-digit',
     });
   } catch {
-    return 'সক্রিয়';
+    return 'Active';
   }
 }
 
@@ -55,7 +55,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
       setPlayers(list);
     } catch (err) {
       console.error('Admin failed to load users:', err);
-      setError('লগইন করা ইউজারদের তালিকা লোড করা যায়নি।');
+      setError('Could not load the signed-in users list.');
     } finally {
       setLoading(false);
     }
@@ -97,7 +97,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
       );
     } catch (err) {
       console.error('Failed to update unlimited mode permission:', err);
-      setError('পারমিশন আপডেট করা যায়নি। আবার চেষ্টা করুন।');
+      setError('Could not update permission. Please try again.');
     } finally {
       setUpdatingUid(null);
     }
@@ -126,7 +126,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
                 Admin User Control
               </h2>
               <p className="text-[11px] font-bold text-[#7c6951]">
-                লগইন ইউজার ও আনলিমিটেড মোড পারমিশন
+                Signed-in users &amp; unlimited mode access
               </p>
             </div>
           </div>
@@ -167,13 +167,13 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
             </div>
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8c7a64]">
-                মোট লগইন
+                Total Logins
               </p>
               <p
                 data-testid="admin-total-logins"
                 className="text-lg font-black text-[#3f3122] leading-tight"
               >
-                {players.length} জন
+                {players.length}
               </p>
             </div>
           </div>
@@ -184,13 +184,13 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
             </div>
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#8c7a64]">
-                অনুমতি প্রাপ্ত
+                Allowed
               </p>
               <p
                 data-testid="admin-unlimited-count"
                 className="text-lg font-black text-teal-800 leading-tight"
               >
-                {permittedCount} জন
+                {permittedCount}
               </p>
             </div>
           </div>
@@ -203,7 +203,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="নাম বা ইমেইল দিয়ে খুঁজুন..."
+            placeholder="Search by name or email..."
             className="w-full pl-9 pr-3 py-2 rounded-2xl bg-white border border-[#dccaa8] text-xs font-bold text-[#3f3122] focus:outline-none focus:border-[#1d4ed8]"
           />
         </div>
@@ -218,11 +218,11 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
         <div className="flex-1 overflow-y-auto space-y-2 pr-0.5 min-h-[180px]">
           {loading && players.length === 0 ? (
             <div className="py-10 text-center text-xs font-bold text-[#8c7a64]">
-              লগইন করা ইউজারদের তথ্য আনা হচ্ছে...
+              Loading signed-in users...
             </div>
           ) : filteredPlayers.length === 0 ? (
             <div className="py-10 text-center text-xs font-bold text-[#8c7a64]">
-              কোনো লগইন করা ইউজার পাওয়া যায়নি।
+              No signed-in users found.
             </div>
           ) : (
             filteredPlayers.map((player) => {
@@ -268,7 +268,7 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
                   {isSelfAdmin ? (
                     <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-600/12 text-emerald-800 border border-emerald-600/25 text-[10px] font-black shrink-0">
                       <CheckCircle2 className="w-3 h-3" />
-                      সদা চালু
+                      Always On
                     </span>
                   ) : (
                     <button
@@ -285,12 +285,12 @@ export const AdminUsersModal: React.FC<AdminUsersModalProps> = ({
                       {player.unlimitedModeAllowed ? (
                         <>
                           <InfinityIcon className="w-3.5 h-3.5" />
-                          <span>{isUpdating ? 'সেভ হচ্ছে...' : 'অনুমতি চালু'}</span>
+                          <span>{isUpdating ? 'Saving...' : 'Allowed'}</span>
                         </>
                       ) : (
                         <>
                           <Lock className="w-3 h-3" />
-                          <span>{isUpdating ? 'সেভ হচ্ছে...' : 'অনুমতি দিন'}</span>
+                          <span>{isUpdating ? 'Saving...' : 'Allow'}</span>
                         </>
                       )}
                     </button>

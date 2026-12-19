@@ -80,7 +80,7 @@ export const PWAInstallButton: React.FC = () => {
               {currentUrl && (
                 <div className="p-3 rounded-2xl bg-white border border-[#e2d4ba] space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-[#8c7a64]">
-                    App Link (Chrome / Safari-তে খুলুন)
+                    App Link (Open in Chrome / Safari)
                   </p>
                   <div className="flex items-center gap-2">
                     <code className="flex-1 text-[11px] font-bold text-[#1d4ed8] break-all">
@@ -110,17 +110,17 @@ export const PWAInstallButton: React.FC = () => {
                 <div className="p-3 rounded-2xl bg-[#f3e9d3]">
                   <p className="font-bold text-[#3f3122] mb-1">iPhone / iPad (Safari):</p>
                   <p>
-                    ১. উপরের <strong>Open Full App</strong> বাটন থেকে <strong>Safari</strong>-তে খুলুন।<br />
-                    ২. Safari-এর নিচে <strong>Share (↑)</strong> → <strong>Add to Home Screen</strong> চাপুন।
+                    1. Open this link in <strong>Safari</strong> using the <strong>Open Full App</strong> button above.<br />
+                    2. Tap <strong>Share (↑)</strong> at the bottom of Safari → <strong>Add to Home Screen</strong>.
                   </p>
                 </div>
               ) : (
                 <div className="p-3 rounded-2xl bg-[#f3e9d3]">
                   <p className="font-bold text-[#3f3122] mb-1">Android (Google Chrome):</p>
                   <p>
-                    ১. AI Studio-র ভেতর থেকে সরাসরি ইনস্টল হয় না—উপরের <strong>Open Full App in Chrome</strong> বাটনে চাপুন (অথবা শেয়ার লিংক কপি করে <strong>Chrome</strong>-এ খুলুন)।<br />
-                    ২. Chrome-এ ওপেন হলে <strong>Install Brain Faster App</strong> বাটন চাপুন, অথবা ডানদিকের <strong>⋮ মেনু → Add to Home screen → Install</strong> সিলেক্ট করুন।<br />
-                    ৩. ইনস্টল হলে ফোনের হোম স্ক্রিনে আসল অ্যাপ আইকন চলে আসবে এবং পুরো গেম অফলাইনেও চলবে!
+                    1. Tap <strong>Open Full App in Chrome</strong> above (or copy the link and open it in <strong>Chrome</strong>).<br />
+                    2. In Chrome, tap <strong>Install Brain Faster App</strong>, or open the <strong>⋮ menu → Add to Home screen → Install</strong>.<br />
+                    3. Once installed, the app icon appears on your home screen and the game works offline!
                   </p>
                 </div>
               )}

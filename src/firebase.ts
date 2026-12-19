@@ -339,7 +339,10 @@ export function formatFirebaseAuthError(err: unknown): {
   if (code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')) {
     return {
       code: 'auth/unauthorized-domain',
-      userMessage: `এই ডোমেইন (${host}) এখনো Firebase Authorized Domains-এ যুক্ত করা হয়নি। Firebase Console → Authentication → Settings → Authorized domains-এ গিয়ে "${host}" যোগ করুন।`,
+      userMessage:
+        host === 'localhost'
+          ? 'Sign-in is not enabled for "localhost" yet. Add "localhost" in Firebase Console -> Authentication -> Settings -> Authorized domains. Offline play continues saving on this device.'
+          : `This domain (${host}) is not authorized for sign-in yet. Add "${host}" in Firebase Console -> Authentication -> Settings -> Authorized domains.`,
     };
   }
 
@@ -347,7 +350,7 @@ export function formatFirebaseAuthError(err: unknown): {
     return {
       code: 'auth/popup-blocked',
       userMessage:
-        'ব্রাউজার লগইন পপআপ ব্লক করেছে। পপআপ Allow করুন অথবা নিচের Redirect লগইন / Chrome ব্রাউজার দিয়ে চেষ্টা করুন।',
+        'Browser blocked the sign-in popup. Allow popups or try the redirect sign-in option below.',
     };
   }
 
@@ -355,20 +358,20 @@ export function formatFirebaseAuthError(err: unknown): {
     return {
       code,
       userMessage:
-        'Firebase Console-এ Google Sign-In চালু (Enable) করা নেই। Authentication → Sign-in method থেকে Google চালু করুন।',
+        'Google Sign-In is disabled in Firebase Console. Enable Google under Authentication -> Sign-in method.',
     };
   }
 
   if (code === 'auth/network-request-failed') {
     return {
       code,
-      userMessage: 'ইন্টারনেট সংযোগ পাওয়া যায়নি। নেটওয়ার্ক চেক করে আবার চেষ্টা করুন।',
+      userMessage: 'No internet connection detected. Check your network and try again.',
     };
   }
 
   return {
     code: code || 'auth/unknown',
-    userMessage: `Google লগইন সম্পন্ন করা যায়নি (${code || 'error'})। আবার চেষ্টা করুন।`,
+    userMessage: `Google sign-in could not be completed (${code || 'error'}). Please try again.`,
   };
 }
 

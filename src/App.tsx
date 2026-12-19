@@ -464,7 +464,7 @@ export default function App() {
   const handleSyncNow = async () => {
     if (!authUser) return;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
-      setSyncMessage('এখন অফলাইন আছেন — ইন্টারনেট চালু হলেই অটোমেটিক সিঙ্ক হবে।');
+      setSyncMessage('You are offline. Data will sync automatically once connected.');
       return;
     }
     setIsSyncingNow(true);
@@ -491,11 +491,11 @@ export default function App() {
       setPendingSyncCount(flushRes.remainingIds.length);
       setSyncMessage(
         flushRes.remainingIds.length === 0
-          ? 'সব ডাটা আপনার ইমেইলে সিঙ্ক হয়েছে!'
-          : `${flushRes.remainingIds.length}টি লেভেল এখনো সিঙ্কের অপেক্ষায় আছে।`
+          ? 'All data synced to your email!'
+          : `${flushRes.remainingIds.length} level(s) still waiting to sync.`
       );
     } catch {
-      setSyncMessage('সিঙ্ক করা যায়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন।');
+      setSyncMessage('Sync failed. Check your connection and try again.');
     } finally {
       setIsSyncingNow(false);
     }
@@ -783,8 +783,8 @@ export default function App() {
     if (!canPlayUnlimited) {
       setUnlimitedNotice(
         authUser
-          ? 'আনলিমিটেড মোড সবার জন্য উন্মুক্ত নয়। শুধু অ্যাডমিনের অনুমতি পেলে খেলতে পারবেন!'
-          : 'প্রথমে Google দিয়ে লগইন করুন; এরপর অ্যাডমিন অনুমতি দিলে আনলিমিটেড মোড খেলতে পারবেন।'
+          ? 'Unlimited Mode requires Admin approval.'
+          : 'Sign in with Google first, then request Admin approval for Unlimited Mode.'
       );
       if (unlimitedNoticeTimerRef.current) {
         clearTimeout(unlimitedNoticeTimerRef.current);

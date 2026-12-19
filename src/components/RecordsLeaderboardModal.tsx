@@ -96,7 +96,7 @@ export const RecordsLeaderboardModal: React.FC<RecordsLeaderboardModalProps> = (
                 Records &amp; Leaderboard
               </h2>
               <p className="text-[11px] font-semibold text-[#8c7a64] truncate">
-                ১ম / ২য় র‍্যাঙ্ক ও প্রতি লেভেলের মিনিট-সেকেন্ড রেকর্ড
+                1st / 2nd rankings &amp; level speed records
               </p>
             </div>
           </div>
@@ -146,7 +146,7 @@ export const RecordsLeaderboardModal: React.FC<RecordsLeaderboardModalProps> = (
             <div className="py-8 text-center space-y-3 bg-[#f3e9d3] rounded-2xl p-5 border border-[#e3d4b8]">
               <Medal className="w-10 h-10 text-amber-600 mx-auto" />
               <p className="text-xs font-bold text-[#5c4b37]">
-                সবার ১ম / ২য় র‍্যাঙ্ক ও লাইভ লেভেল রেকর্ড দেখতে Google ID দিয়ে লগইন করুন।
+                Sign in with Google to view 1st / 2nd rankings and live level records.
               </p>
               <button
                 onClick={() => {
@@ -168,7 +168,7 @@ export const RecordsLeaderboardModal: React.FC<RecordsLeaderboardModalProps> = (
               </div>
             ) : globalRows.length === 0 ? (
               <p className="text-center py-8 text-xs font-bold text-[#8c7a64]">
-                এখনও কোনো রেকর্ড নেই—একটি লেভেল কমপ্লিট করে ১ম স্থান দখল করুন!
+                No records yet—complete a level to claim #1!
               </p>
             ) : (
               globalRows.map((row) => {
@@ -260,7 +260,7 @@ export const RecordsLeaderboardModal: React.FC<RecordsLeaderboardModalProps> = (
                 </div>
               ) : levelRows.length === 0 ? (
                 <p className="text-center py-8 text-xs font-bold text-[#8c7a64]">
-                  Level {selectedLevelId}-এর কোনো ফাস্ট রেকর্ড এখনও নেই।
+                  No speed records for Level {selectedLevelId} yet.
                 </p>
               ) : (
                 levelRows.map((row) => {
@@ -319,7 +319,7 @@ export const RecordsLeaderboardModal: React.FC<RecordsLeaderboardModalProps> = (
             </div>
           ) : myHistoryList.length === 0 ? (
             <p className="text-center py-8 text-xs font-bold text-[#8c7a64]">
-              আপনি এখনও কোনো লেভেল কমপ্লিট করেননি। Level 1 থেকে শুরু করুন!
+              You haven&apos;t cleared any levels yet. Start from Level 1!
             </p>
           ) : (
             myHistoryList.map((item) => (

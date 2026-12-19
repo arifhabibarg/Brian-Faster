@@ -32,7 +32,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 0,
     name: 'Bronze',
-    bnName: 'ব্রোঞ্জ',
+    bnName: 'Bronze',
     minCompleted: 0,
     color: '#b45309',
     badgeBg: '#fef3c7',
@@ -42,7 +42,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 1,
     name: 'Silver',
-    bnName: 'সিলভার',
+    bnName: 'Silver',
     minCompleted: 10,
     color: '#64748b',
     badgeBg: '#f1f5f9',
@@ -52,7 +52,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 2,
     name: 'Gold',
-    bnName: 'গোল্ড',
+    bnName: 'Gold',
     minCompleted: 30,
     color: '#d97706',
     badgeBg: '#fef9c3',
@@ -62,7 +62,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 3,
     name: 'Platinum',
-    bnName: 'প্লাটিনাম',
+    bnName: 'Platinum',
     minCompleted: 70,
     color: '#0891b2',
     badgeBg: '#cffafe',
@@ -72,7 +72,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 4,
     name: 'Diamond',
-    bnName: 'ডায়মন্ড',
+    bnName: 'Diamond',
     minCompleted: 130,
     color: '#2563eb',
     badgeBg: '#dbeafe',
@@ -82,7 +82,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 5,
     name: 'Master',
-    bnName: 'মাস্টার',
+    bnName: 'Master',
     minCompleted: 200,
     color: '#7c3aed',
     badgeBg: '#ede9fe',
@@ -92,7 +92,7 @@ export const RANK_TIERS: RankTier[] = [
   {
     index: 6,
     name: 'Crown',
-    bnName: 'ক্রাউন',
+    bnName: 'Crown',
     minCompleted: 260,
     color: '#be123c',
     badgeBg: '#ffe4e6',

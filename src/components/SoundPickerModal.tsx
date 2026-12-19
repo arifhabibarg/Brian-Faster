@@ -53,7 +53,7 @@ export const SoundPickerModal: React.FC<SoundPickerModalProps> = ({
                 Arrow Sound Styles ({SOUND_PRESETS.length})
               </h2>
               <p className="text-[11px] font-semibold text-[#8c7a64]">
-                মন মুগ্ধকর ২০টি নতুন সাউন্ড — ট্যাপ করে শুনে সেট করুন
+                20 handcrafted arrow sounds — tap to preview and select
               </p>
             </div>
           </div>
@@ -100,9 +100,6 @@ export const SoundPickerModal: React.FC<SoundPickerModalProps> = ({
                     <div className="flex items-center gap-1 flex-wrap">
                       <span className="text-xs font-black text-[#3f3122] truncate">
                         {preset.name}
-                      </span>
-                      <span className="text-[10px] font-bold text-[#7c6951] truncate">
-                        ({preset.bnName})
                       </span>
                     </div>
                     <p className="text-[10px] font-medium text-[#8c7a64] truncate">

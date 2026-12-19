@@ -336,7 +336,7 @@ export const AmazeGoTitleScreen: React.FC<AmazeGoTitleScreenProps> = ({
             )}
             <span className="text-[#5c4b37] truncate">
               {!canPlayUnlimited
-                ? 'Unlimited Mode: অ্যাডমিন পারমিশন প্রয়োজন'
+                ? 'Unlimited Mode: Admin Permission Required'
                 : isZenMode
                 ? 'Mode: Unlimited (Infinite Hearts)'
                 : 'Mode: Standard (3 / 2 / 1 Hearts)'}

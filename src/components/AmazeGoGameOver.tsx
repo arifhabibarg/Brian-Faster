@@ -61,7 +61,7 @@ export const AmazeGoGameOver: React.FC<AmazeGoGameOverProps> = ({
           ) : (
             <div className="w-full py-2.5 px-4 rounded-2xl bg-[#f1e7d2] border border-[#dfd0b4] text-[#7c6951] font-bold text-[11px] flex items-center justify-center gap-1.5">
               <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>Unlimited Mode: শুধু অ্যাডমিনের অনুমতিতে খেলা যাবে</span>
+              <span>Unlimited Mode: Admin permission required</span>
             </div>
           )}
 

@@ -351,7 +351,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Admin: Users &amp; Unlimited Mode
                     </span>
                     <span className="text-[11px] font-semibold text-emerald-700/80 block">
-                      লগইন সংখ্যা দেখুন ও আনলিমিটেড পারমিশন দিন
+                      View signed-in users &amp; manage unlimited access
                     </span>
                   </div>
                 </div>
@@ -512,7 +512,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         Background Music ({BACKGROUND_MUSIC_TRACKS.length} Tracks · 30s+)
                       </h2>
                       <p className="text-[11px] font-medium text-[#5f7268]">
-                        দীর্ঘ ৩০+ সেকেন্ডের প্রশান্তিময় মিউজিক — ট্যাপ করে সেট করুন
+                        Calm 30s+ ambient tracks — tap to select
                       </p>
                     </div>
                   </div>
@@ -556,9 +556,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               {track.durationSeconds}s
                             </span>
                           </div>
-                          <p className="text-[10px] font-semibold text-[#059669] truncate">
-                            {track.bnName}
-                          </p>
                           <p className="text-[9px] font-medium text-[#75857c] truncate">
                             {track.description}
                           </p>
@@ -607,7 +604,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Rate Brain Faster
                 </h2>
                 <p className="text-xs text-[#64746b] mt-1">
-                  খেলাটি আপনার কেমন লাগছে? রেটিং দিন!
+                  How are you enjoying the game? Leave a rating!
                 </p>
                 <div className="flex items-center justify-center gap-2 my-4">
                   {[1, 2, 3, 4, 5].map((n) => (
@@ -633,7 +630,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 {ratingSaved ? (
                   <p className="text-xs font-bold text-[#0c7b88] py-2">
-                    ধন্যবাদ! আপনার {ratingStars}★ রেটিং সেভ হয়েছে।
+                    Thank you! Your {ratingStars}★ rating has been saved.
                   </p>
                 ) : (
                   <button
@@ -666,7 +663,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
                 <p className="text-xs text-[#64746b] mb-3">
-                  আপনার মতামত বা পরামর্শ লিখুন — Habib Gaming টিম এটি গুরুত্ব দিয়ে দেখবে।
+                  Share your thoughts or suggestions — the Habib Gaming team reads every note.
                 </p>
                 <textarea
                   value={feedbackText}
@@ -677,7 +674,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
                 {feedbackSent ? (
                   <p className="text-xs font-bold text-[#0c7b88] text-center py-2">
-                    ধন্যবাদ! আপনার মতামত গ্রহণ করা হয়েছে।
+                    Thank you! Your feedback has been saved.
                   </p>
                 ) : (
                   <button
@@ -752,7 +749,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
                 <p className="text-xs text-[#5f7268] mt-3 mb-3">
-                  তীরগুলোর পছন্দের রঙ বেছে নিন:
+                  Choose your preferred arrow color:
                 </p>
                 <div className="flex items-center gap-2.5 flex-wrap">
                   {[
@@ -833,7 +830,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       1
                     </span>
                     <p>
-                      <strong>Step-by-Step Unlock:</strong> Level 1 জিতলে Level 2 ওপেন হবে—এভাবে একটার পর একটা আনলক হবে। অ্যাডমিন ইমেইল দিয়ে লগইন করলে সব ৫০০ লেভেল আনলক থাকবে!
+                      <strong>Step-by-Step Unlock:</strong> Clear Level 1 to open Level 2, and unlock all levels one by one. Admin accounts unlock all 500 levels immediately.
                     </p>
                   </div>
 
@@ -842,7 +839,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       2
                     </span>
                     <p>
-                      <strong>7 Ranks &amp; Soothing Audio:</strong> যত বেশি লেভেল কমপ্লিট করবেন, Bronze থেকে Crown পর্যন্ত র‍্যাঙ্ক বাড়বে এবং পছন্দের ন্যাচারাল মিউজিক ও তীরের সাউন্ড উপভোগ করতে পারবেন।
+                      <strong>7 Ranks &amp; Soothing Audio:</strong> Complete more levels to climb from Bronze to Crown while enjoying calming background music and custom arrow sounds.
                     </p>
                   </div>
 
@@ -851,7 +848,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       3
                     </span>
                     <p>
-                      <strong>Google Sync &amp; Speed Records:</strong> গুগল দিয়ে সাইন-ইন করলে নাম/ছবি এডিট করতে পারবেন এবং প্রতিটি লেভেলের ১ম/২য়/৩য় স্পিড রেকর্ড সেভ হবে।
+                      <strong>Google Sync &amp; Speed Records:</strong> Sign in with Google to customize your name and photo, sync offline progress, and save top speed records on every level.
                     </p>
                   </div>
                 </div>

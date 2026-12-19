@@ -138,7 +138,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
       setDraftPhoto(compressed);
       amazeGoAudio.playClick();
     } catch {
-      setLocalError('ছবি প্রসেস করা যায়নি—অন্য একটি ছোট ছবি নির্বাচন করুন।');
+      setLocalError('Could not process the image. Please choose a smaller photo.');
     }
   };
 
@@ -146,7 +146,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
     e.preventDefault();
     const cleaned = draftName.trim();
     if (!cleaned) {
-      setLocalError('দয়া করে আপনার নাম লিখুন।');
+      setLocalError('Please enter your name.');
       return;
     }
     setLocalError(null);
@@ -157,7 +157,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
       setSavedNotice(true);
       setTimeout(() => setSavedNotice(false), 2200);
     } catch {
-      setLocalError('প্রোফাইল সেভ করা যায়নি। আবার চেষ্টা করুন।');
+      setLocalError('Could not save your profile. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -202,10 +202,10 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
 
             <div className="space-y-1.5">
               <h3 className="text-base font-black text-[#3f3122]">
-                অফলাইন গেম • ইমেইলে ডাটা সিঙ্ক
+                Offline Play &bull; Email Data Sync
               </h3>
               <p className="text-xs font-medium text-[#7c6951] leading-relaxed">
-                গেমটি ইন্টারনেট ছাড়াই পুরোপুরি অফলাইনে খেলতে পারবেন। ব্রাউজার সিকিউরিটির কারণে প্রথমবার শুধু একবার নিজের Gmail লিঙ্ক করতে নিচের বাটনে ট্যাপ করুন—এরপর থেকে সব লেভেলের ডাটা অটোমেটিক আপনার ইমেইলে সিঙ্ক হতে থাকবে।
+                Play completely offline without internet. Tap below once to link your Google account—after that, your level progress will sync automatically whenever you&apos;re online.
               </p>
             </div>
 
@@ -243,7 +243,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                     className="w-full py-2.5 px-4 rounded-2xl bg-[#efe4ce] hover:bg-[#e5d5b7] disabled:opacity-60 text-[#3f3122] font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>Redirect দিয়ে Google লগইন করুন</span>
+                    <span>Sign in with Google Redirect</span>
                   </button>
                 ) : (
                   <a
@@ -328,12 +328,12 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                   {canPlayUnlimited ? (
                     <span className="inline-flex items-center gap-1 text-[10px] font-black px-2 py-0.5 rounded-full bg-teal-600/12 text-teal-800 border border-teal-600/25">
                       <InfinityIcon className="w-3 h-3" />
-                      Unlimited Mode: অনুমতি চালু
+                      Unlimited Mode: Enabled
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#efe4ce] text-[#7c6951] border border-[#dccaa8]">
                       <Lock className="w-3 h-3" />
-                      Unlimited Mode: অ্যাডমিন পারমিশন প্রয়োজন
+                      Unlimited Mode: Admin Permission Required
                     </span>
                   )}
                 </div>
@@ -351,7 +351,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                 className="w-full py-2.5 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all"
               >
                 <Users className="w-4 h-4" />
-                <span>Admin Panel: লগইন ইউজার ও আনলিমিটেড পারমিশন</span>
+                <span>Admin Panel: Users &amp; Unlimited Access</span>
               </button>
             )}
 
@@ -371,7 +371,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
                     {isSyncingNow
                       ? 'Syncing...'
                       : pendingSyncCount > 0
-                      ? `Sync Now (${pendingSyncCount}টি অফলাইন লেভেল)`
+                      ? `Sync Now (${pendingSyncCount} offline ${pendingSyncCount === 1 ? 'level' : 'levels'})`
                       : 'Sync Data to Email Now'}
                   </span>
                 </button>
@@ -387,7 +387,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
             <form onSubmit={handleSubmitProfile} className="space-y-3 bg-[#f3e9d3] p-3.5 rounded-2xl border border-[#e3d4b8]">
               <div>
                 <label className="block text-[11px] font-extrabold uppercase tracking-wider text-[#7a664c] mb-1">
-                  Player Name (এডিট করা যাবে)
+                  Player Name (Editable)
                 </label>
                 <input
                   type="text"
@@ -465,7 +465,7 @@ export const PlayerAuthProfileModal: React.FC<PlayerAuthProfileModalProps> = ({
               </div>
               {tier.nextTier && (
                 <p className="text-[10px] font-bold text-[#8c7a64] mt-2 text-center">
-                  আরো {tier.levelsToNext} টি লেভেল খেললে <strong>{tier.nextTier.name}</strong> র‍্যাঙ্ক আনলক হবে!
+                  Clear {tier.levelsToNext} more {tier.levelsToNext === 1 ? 'level' : 'levels'} to unlock <strong>{tier.nextTier.name}</strong> rank!
                 </p>
               )}
             </div>
